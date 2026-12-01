@@ -57,6 +57,13 @@ https://github.com/makegroup3330/makegroup/actions/workflows/site-pages.yml
 
 운영 홈페이지와 미리보기의 프로젝트 문의 양식은 FormSubmit으로 직접 전송합니다. 수신 주소는 `Makegroupcg@naver.com`입니다. 방문자는 전송 후 스팸 방지 보안 확인을 완료해야 합니다. 이메일 주소 링크를 누르면 기존처럼 이메일 앱에서 작성할 수도 있습니다.
 
+### 문의·전화 클릭 전환 측정 — 2026-12-01
+
+- Google Ads에서 공유 JavaScript 안에서 동적으로 불러오던 태그가 ‘아직 설치되지 않음’으로 표시되어, GitHub Pages 빌드 시 공개 HTML 44개(문의 완료 페이지 포함)의 `<head>`에 표준 Google 태그 `AW-828540777`를 넣습니다. 404와 `/preview/`에는 넣지 않습니다. 화면 디자인은 바꾸지 않습니다.
+- `전화번호 링크 클릭(진단)`은 Google Ads의 보조 전환입니다. `tel:` 링크를 누르면 `AW-828540777/m97rCIeh5sIdEOmOiosD` 이벤트를 보내고 전화 앱을 엽니다. 이는 전화 버튼 클릭이며 실제 연결 통화가 아닙니다.
+- 견적 양식 완료는 기존 주요 전환 `목표 문의`로 유지합니다. 실제 전화 문의와 버튼 클릭은 별도로 집계합니다.
+- 테스트: `node --test _site_tools/test_inquiry_conversion.cjs`, `python -m unittest _site_tools.test_seo.py`. 배포 후 Google Ads의 태그 인식, 전화 클릭 이벤트 및 광고 귀속은 계정에서 별도 확인해야 합니다.
+
 ### 문의 메일 전송 — 2026-10-18
 
 - 수신 주소: `Makegroupcg@naver.com`

@@ -7,6 +7,14 @@ from urllib.parse import urlsplit,unquote
 ROOT=Path(__file__).resolve().parents[1]
 CONTROL=ROOT/'_site_tools'
 BASE='https://makegroup.co.kr/'
+GOOGLE_TAG_MARKER='<!-- Google tag (gtag.js) AW-828540777 -->'
+GOOGLE_TAG_SNIPPET=GOOGLE_TAG_MARKER+"""\n<script async src="https://www.googletagmanager.com/gtag/js?id=AW-828540777"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'AW-828540777');
+</script>"""
 def git(*args):return subprocess.check_output(['git','-C',str(ROOT),*args])
 def original_files():
  ref=(CONTROL/'original-ref.txt').read_text().strip()
@@ -68,7 +76,14 @@ def build(destination):
  assert not target.exists(),'Use a fresh build destination'
  target.mkdir()
  for p in ROOT.iterdir():
-  if p.is_file() and (p.suffix in ['.html','.xml'] or p.name in ['robots.txt','CNAME','.nojekyll']):shutil.copy2(p,target/p.name)
+  if p.is_file() and (p.suffix in ['.html','.xml'] or p.name in ['robots.txt','CNAME','.nojekyll']):
+   if p.suffix=='.html' and p.name!='404.html':
+    text=p.read_text(encoding='utf-8')
+    if GOOGLE_TAG_MARKER not in text:
+     assert '</head>' in text, f'Missing </head> in {p.name}'
+     text=text.replace('</head>',GOOGLE_TAG_SNIPPET+'\n</head>',1)
+    (target/p.name).write_text(text,encoding='utf-8')
+   else:shutil.copy2(p,target/p.name)
  for name in ['assets','preview']:shutil.copytree(ROOT/name,target/name)
  print('Pages artifact ready: '+str(target))
 if __name__=='__main__':

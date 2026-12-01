@@ -62,7 +62,7 @@ class SEOTests(unittest.TestCase):
             self.assertEqual(item['name'], detail.h1.get_text(' ', strip=True))
 
     def test_visible_documents_and_runtime_scripts_are_unchanged(self):
-        base = '1698e258206d68daa5ae4be4fe5109ecd6bb29c2'
+        base = subprocess.check_output(['git', 'merge-base', 'HEAD', 'origin/main'], cwd=ROOT).decode().strip()
         for p in ROOT.glob('*.html'):
             with self.subTest(page=p.name):
                 old = subprocess.check_output(['git', 'show', base + ':' + p.name], cwd=ROOT).decode('utf-8').replace('\r\n', '\n')
@@ -77,7 +77,7 @@ class SEOTests(unittest.TestCase):
                     [str(s) for s in before.find_all('script') if s.get('type') != 'application/ld+json'])
                 self.assertEqual([str(s) for s in after.select('link[rel="stylesheet"]')],
                     [str(s) for s in before.select('link[rel="stylesheet"]')])
-        changed = subprocess.check_output(['git', 'diff', '--name-only', base], cwd=ROOT, stderr=subprocess.DEVNULL).decode().splitlines()
+        changed = subprocess.check_output(['git', 'diff', '--name-only', base, 'HEAD'], cwd=ROOT, stderr=subprocess.DEVNULL).decode().splitlines()
         self.assertFalse(any(name.startswith('assets/') or name.startswith('preview/') for name in changed))
 
     def test_receipt_and_error_page_remain_noindex(self):

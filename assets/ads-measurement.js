@@ -2,16 +2,41 @@
 (() => {
   if (!['makegroup.co.kr', 'www.makegroup.co.kr'].includes(window.location.hostname)
       || window.location.pathname.startsWith('/preview/')
-      || window.__makegroupAdsTagReady) return;
-  window.__makegroupAdsTagReady = true;
-  window.dataLayer = window.dataLayer || [];
-  window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
-  window.gtag('js', new Date());
-  window.gtag('config', 'AW-828540777');
-  const tag = document.createElement('script');
-  tag.async = true;
-  tag.src = 'https://www.googletagmanager.com/gtag/js?id=AW-828540777';
-  document.head.appendChild(tag);
+      || window.__makegroupMeasurementReady) return;
+  window.__makegroupMeasurementReady = true;
+
+  // Count a tap on a telephone link as a diagnostic secondary conversion.
+  // The callback opens the dialer after the event is sent; the timeout keeps
+  // the phone link usable if Google's tag is blocked or unavailable.
+  document.addEventListener('click', event => {
+    const target = event.target;
+    const link = target && typeof target.closest === 'function'
+      ? target.closest('a[href^="tel:"]')
+      : target && target.parentElement &&
+        typeof target.parentElement.closest === 'function'
+        ? target.parentElement.closest('a[href^="tel:"]')
+        : null;
+    if (!link || typeof window.gtag !== 'function') return;
+    event.preventDefault();
+    const url = link.href;
+    let continued = false;
+    const continueToDialer = () => {
+      if (continued) return;
+      continued = true;
+      window.location.href = url;
+    };
+    const fallback = window.setTimeout(continueToDialer, 1500);
+    window.gtag('event', 'conversion', {
+      send_to: 'AW-828540777/m97rCIeh5sIdEOmOiosD',
+      value: 1.0,
+      currency: 'KRW',
+      event_callback: () => {
+        window.clearTimeout(fallback);
+        continueToDialer();
+      },
+      event_timeout: 1200
+    });
+  });
 
   // Meta Pixel for MAKE GROUP website traffic. Keep this limited to PageView;
   // inquiry completion is emitted only by the verified return flow below.

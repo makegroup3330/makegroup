@@ -12,6 +12,7 @@ const destination = 'AW-828540777/WuxBCMHz360ZEOmOiosD';
 function browser({ hostname = 'makegroup.co.kr', pathname = '/contact.html', denied = false } = {}) {
   const store = new Map();
   const listeners = {};
+  const documentListeners = {};
   const formEvents = {};
   const fields = {
     button: { disabled: false }, status: { textContent: '' },
@@ -30,7 +31,8 @@ function browser({ hostname = 'makegroup.co.kr', pathname = '/contact.html', den
     removeAttribute: name => attributes.delete(name),
     addEventListener: (name, fn) => { formEvents[name] = fn; }
   };
-  const location = { hostname, pathname, hash: '', origin: 'https://' + hostname };
+  const location = { hostname, pathname, hash: '', origin: 'https://' + hostname,
+    href: 'https://' + hostname + pathname };
   const storage = {
     getItem(name) { if (denied) throw new Error('blocked'); return store.get(name) ?? null; },
     setItem(name, value) { if (denied) throw new Error('blocked'); store.set(name, value); },
@@ -38,7 +40,9 @@ function browser({ hostname = 'makegroup.co.kr', pathname = '/contact.html', den
   };
   const scripts = [];
   const window = {
-    location, sessionStorage: storage, crypto: { randomUUID },
+    location, sessionStorage: storage, crypto: { randomUUID }, dataLayer: [],
+    gtag(...args) { this.dataLayer.push(args); },
+    setTimeout: () => 1, clearTimeout: () => {},
     history: { state: null, replaceState(state, _, url) {
       this.state = state; location.hash = ''; location.pathname = url;
     } },
@@ -50,7 +54,11 @@ function browser({ hostname = 'makegroup.co.kr', pathname = '/contact.html', den
         '#receipt-message': fields.message })[selector] ?? null;
     },
     querySelectorAll: () => [],
+    addEventListener: (name, fn) => { documentListeners[name] = fn; },
     createElement: () => ({}),
+    getElementsByTagName: () => [{ parentNode: {
+      insertBefore: script => scripts.push(script)
+    } }],
     head: { appendChild: script => scripts.push(script) }
   };
   const context = vm.createContext({ window, document, Date, JSON, Number });
@@ -66,8 +74,17 @@ function browser({ hostname = 'makegroup.co.kr', pathname = '/contact.html', den
   };
   const conversions = () => Array.from(window.dataLayer ?? [])
     .map(args => Array.from(args)).filter(args => args[0] === 'event');
+  const clickLink = href => {
+    const link = { href, closest(selector) {
+      return selector === 'a[href^="tel:"]' && href.startsWith('tel:') ? this : null;
+    } };
+    const event = { target: link, defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true; } };
+    documentListeners.click?.(event);
+    return event;
+  };
   return { window, fields, scripts, store, listeners, attributes, run, submit,
-    returnFromProvider, conversions, setValid: value => { valid = value; } };
+    returnFromProvider, conversions, clickLink, setValid: value => { valid = value; } };
 }
 
 test('a submitted inquiry only converts after returning with its matching receipt', () => {
@@ -145,17 +162,33 @@ for (const invalid of ['expired', 'future', 'mismatched', 'malformed', 'preview'
   });
 }
 
-test('Google tag is initialized once without changing inquiry form behaviour', () => {
+test('shared measurement script does not duplicate Google tag or page-load conversions', () => {
   const b = browser(); b.run('ads-measurement.js');
-  assert.equal(b.scripts.length, 1);
-  assert.equal(b.scripts[0].src, 'https://www.googletagmanager.com/gtag/js?id=AW-828540777');
-  const initial = b.window.dataLayer.length;
+  assert.equal(b.scripts.filter(script => script.src?.includes('googletagmanager.com')).length, 0);
+  assert.ok(b.scripts.some(script => script.src === 'https://connect.facebook.net/en_US/fbevents.js'));
+  assert.ok(b.scripts.some(script => script.src === 'https://wcs.naver.net/wcslog.js'));
+  assert.equal(b.conversions().length, 0);
   // A second page-script execution in a separate lexical scope exercises its guard.
   vm.runInNewContext('{\n' + source('ads-measurement.js') + '\n}', { window: b.window,
-    document: { querySelector: () => null, querySelectorAll: () => [],
+    document: { querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {},
       createElement: () => ({}), head: { appendChild: script => b.scripts.push(script) } }, Date });
-  assert.equal(b.scripts.length, 1); assert.equal(b.window.dataLayer.length, initial);
-  assert.equal(b.conversions().length, 0);
+  assert.equal(b.scripts.length, 2); assert.equal(b.conversions().length, 0);
+});
+
+test('telephone-link taps send the diagnostic secondary conversion and still open the dialer', () => {
+  const b = browser(); b.run('ads-measurement.js');
+  const event = b.clickLink('tel:07041275640');
+  assert.equal(event.defaultPrevented, true);
+  assert.equal(b.conversions().length, 1);
+  const conversion = b.conversions()[0];
+  assert.equal(conversion[1], 'conversion');
+  assert.equal(conversion[2].send_to, 'AW-828540777/m97rCIeh5sIdEOmOiosD');
+  assert.equal(conversion[2].value, 1);
+  assert.equal(conversion[2].currency, 'KRW');
+  conversion[2].event_callback();
+  assert.equal(b.window.location.href, 'tel:07041275640');
+  b.clickLink('mailto:Makegroupcg@naver.com');
+  assert.equal(b.conversions().length, 1, 'email clicks are not call-click conversions');
 });
 
 for (const options of [{ hostname: 'localhost' }, { pathname: '/preview/contact.html' }]) {
@@ -182,13 +215,29 @@ test('native form keeps its receiver, validation, honeypot and CAPTCHA', () => {
   assert.match(html, /<textarea[^>]*name="message"[^>]*required/);
 });
 
-test('all 43 existing public content pages include the standalone measurement tag', () => {
-  const pages = fs.readdirSync(root).filter(name => name.endsWith('.html') &&
-    !['404.html', 'inquiry-complete.html'].includes(name));
-  assert.equal(pages.length, 43);
-  for (const name of pages) {
-    const html = fs.readFileSync(path.join(root, name), 'utf8');
-    assert.equal((html.match(/src="assets\/ads-measurement\.js\?v=20261126"/g) ?? []).length, 1, name);
+test('production build installs exactly one standard Google tag and excludes preview and error pages', () => {
+  const { execFileSync } = require('node:child_process');
+  const build = path.join(root, '_site_build');
+  try {
+    execFileSync('python', ['_site_tools/manage_site.py', '--build', build], { cwd: root, stdio: 'pipe' });
+    const pages = fs.readdirSync(build).filter(name => name.endsWith('.html') &&
+      !['404.html', 'inquiry-complete.html'].includes(name));
+    assert.equal(pages.length, 43);
+    for (const name of pages) {
+      const html = fs.readFileSync(path.join(build, name), 'utf8');
+      assert.equal((html.match(/googletagmanager\.com\/gtag\/js\?id=AW-828540777/g) ?? []).length, 1, name);
+      assert.equal((html.match(/gtag\('config', 'AW-828540777'\)/g) ?? []).length, 1, name);
+    }
+    const receipt = fs.readFileSync(path.join(build, 'inquiry-complete.html'), 'utf8');
+    assert.equal((receipt.match(/googletagmanager\.com\/gtag\/js\?id=AW-828540777/g) ?? []).length, 1);
+    const error = fs.readFileSync(path.join(build, '404.html'), 'utf8');
+    assert.doesNotMatch(error, /googletagmanager\.com\/gtag\/js\?id=AW-828540777/);
+    const preview = fs.readFileSync(path.join(build, 'preview', 'contact.html'), 'utf8');
+    assert.doesNotMatch(preview, /googletagmanager\.com\/gtag\/js\?id=AW-828540777/);
+    assert.doesNotMatch(fs.readFileSync(path.join(build, 'assets', 'ads-measurement.js'), 'utf8'),
+      /googletagmanager\.com\/gtag\/js/);
+  } finally {
+    if (fs.existsSync(build)) fs.rmSync(build, { recursive: true, force: true });
   }
 });
 
