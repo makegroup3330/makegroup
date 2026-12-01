@@ -6,8 +6,7 @@
   window.__makegroupMeasurementReady = true;
 
   // Count a tap on a telephone link as a diagnostic secondary conversion.
-  // The callback opens the dialer after the event is sent; the timeout keeps
-  // the phone link usable if Google's tag is blocked or unavailable.
+  // Leave the link's native behavior untouched so the dialer opens immediately.
   document.addEventListener('click', event => {
     const target = event.target;
     const link = target && typeof target.closest === 'function'
@@ -17,24 +16,10 @@
         ? target.parentElement.closest('a[href^="tel:"]')
         : null;
     if (!link || typeof window.gtag !== 'function') return;
-    event.preventDefault();
-    const url = link.href;
-    let continued = false;
-    const continueToDialer = () => {
-      if (continued) return;
-      continued = true;
-      window.location.href = url;
-    };
-    const fallback = window.setTimeout(continueToDialer, 1500);
     window.gtag('event', 'conversion', {
       send_to: 'AW-828540777/m97rCIeh5sIdEOmOiosD',
       value: 1.0,
-      currency: 'KRW',
-      event_callback: () => {
-        window.clearTimeout(fallback);
-        continueToDialer();
-      },
-      event_timeout: 1200
+      currency: 'KRW'
     });
   });
 

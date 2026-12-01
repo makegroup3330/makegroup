@@ -175,18 +175,18 @@ test('shared measurement script does not duplicate Google tag or page-load conve
   assert.equal(b.scripts.length, 2); assert.equal(b.conversions().length, 0);
 });
 
-test('telephone-link taps send the diagnostic secondary conversion and still open the dialer', () => {
+test('telephone-link taps send a diagnostic event without delaying native dialer behavior', () => {
   const b = browser(); b.run('ads-measurement.js');
   const event = b.clickLink('tel:07041275640');
-  assert.equal(event.defaultPrevented, true);
+  assert.equal(event.defaultPrevented, false);
   assert.equal(b.conversions().length, 1);
   const conversion = b.conversions()[0];
   assert.equal(conversion[1], 'conversion');
   assert.equal(conversion[2].send_to, 'AW-828540777/m97rCIeh5sIdEOmOiosD');
   assert.equal(conversion[2].value, 1);
   assert.equal(conversion[2].currency, 'KRW');
-  conversion[2].event_callback();
-  assert.equal(b.window.location.href, 'tel:07041275640');
+  assert.deepEqual(Object.keys(conversion[2]).sort(), ['currency', 'send_to', 'value']);
+  assert.equal(b.window.location.href, 'https://makegroup.co.kr/contact.html');
   b.clickLink('mailto:Makegroupcg@naver.com');
   assert.equal(b.conversions().length, 1, 'email clicks are not call-click conversions');
 });
@@ -227,12 +227,12 @@ test('production build installs exactly one standard Google tag and excludes pre
       const html = fs.readFileSync(path.join(build, name), 'utf8');
       assert.equal((html.match(/googletagmanager\.com\/gtag\/js\?id=AW-828540777/g) ?? []).length, 1, name);
       assert.equal((html.match(/gtag\('config', 'AW-828540777'\)/g) ?? []).length, 1, name);
-      assert.match(html, /assets\/ads-measurement\.js\?v=20261201-google-call/);
+      assert.match(html, /assets\/ads-measurement\.js\?v=20261201-native-phone-v2/);
       assert.doesNotMatch(html, /assets\/ads-measurement\.js\?v=20261127-naver/);
     }
     const receipt = fs.readFileSync(path.join(build, 'inquiry-complete.html'), 'utf8');
     assert.equal((receipt.match(/googletagmanager\.com\/gtag\/js\?id=AW-828540777/g) ?? []).length, 1);
-    assert.match(receipt, /assets\/ads-measurement\.js\?v=20261201-google-call/);
+    assert.match(receipt, /assets\/ads-measurement\.js\?v=20261201-native-phone-v2/);
     const error = fs.readFileSync(path.join(build, '404.html'), 'utf8');
     assert.doesNotMatch(error, /googletagmanager\.com\/gtag\/js\?id=AW-828540777/);
     const preview = fs.readFileSync(path.join(build, 'preview', 'contact.html'), 'utf8');

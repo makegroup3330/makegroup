@@ -9,7 +9,7 @@ CONTROL=ROOT/'_site_tools'
 BASE='https://makegroup.co.kr/'
 GOOGLE_TAG_MARKER='<!-- Google tag (gtag.js) AW-828540777 -->'
 MEASUREMENT_SCRIPT_OLD='assets/ads-measurement.js?v=20261127-naver'
-MEASUREMENT_SCRIPT_NEW='assets/ads-measurement.js?v=20261201-google-call'
+MEASUREMENT_SCRIPT_NEW='assets/ads-measurement.js?v=20261201-native-phone-v2'
 GOOGLE_TAG_SNIPPET=GOOGLE_TAG_MARKER+"""\n<script async src="https://www.googletagmanager.com/gtag/js?id=AW-828540777"></script>
 <script>
   window.dataLayer = window.dataLayer || [];
