@@ -8,6 +8,8 @@ ROOT=Path(__file__).resolve().parents[1]
 CONTROL=ROOT/'_site_tools'
 BASE='https://makegroup.co.kr/'
 GOOGLE_TAG_MARKER='<!-- Google tag (gtag.js) AW-828540777 -->'
+MEASUREMENT_SCRIPT_OLD='assets/ads-measurement.js?v=20261127-naver'
+MEASUREMENT_SCRIPT_NEW='assets/ads-measurement.js?v=20261201-google-call'
 GOOGLE_TAG_SNIPPET=GOOGLE_TAG_MARKER+"""\n<script async src="https://www.googletagmanager.com/gtag/js?id=AW-828540777"></script>
 <script>
   window.dataLayer = window.dataLayer || [];
@@ -79,6 +81,7 @@ def build(destination):
   if p.is_file() and (p.suffix in ['.html','.xml'] or p.name in ['robots.txt','CNAME','.nojekyll']):
    if p.suffix=='.html' and p.name!='404.html':
     text=p.read_text(encoding='utf-8')
+    text=text.replace(MEASUREMENT_SCRIPT_OLD,MEASUREMENT_SCRIPT_NEW)
     if GOOGLE_TAG_MARKER not in text:
      assert '</head>' in text, f'Missing </head> in {p.name}'
      text=text.replace('</head>',GOOGLE_TAG_SNIPPET+'\n</head>',1)

@@ -227,9 +227,12 @@ test('production build installs exactly one standard Google tag and excludes pre
       const html = fs.readFileSync(path.join(build, name), 'utf8');
       assert.equal((html.match(/googletagmanager\.com\/gtag\/js\?id=AW-828540777/g) ?? []).length, 1, name);
       assert.equal((html.match(/gtag\('config', 'AW-828540777'\)/g) ?? []).length, 1, name);
+      assert.match(html, /assets\/ads-measurement\.js\?v=20261201-google-call/);
+      assert.doesNotMatch(html, /assets\/ads-measurement\.js\?v=20261127-naver/);
     }
     const receipt = fs.readFileSync(path.join(build, 'inquiry-complete.html'), 'utf8');
     assert.equal((receipt.match(/googletagmanager\.com\/gtag\/js\?id=AW-828540777/g) ?? []).length, 1);
+    assert.match(receipt, /assets\/ads-measurement\.js\?v=20261201-google-call/);
     const error = fs.readFileSync(path.join(build, '404.html'), 'utf8');
     assert.doesNotMatch(error, /googletagmanager\.com\/gtag\/js\?id=AW-828540777/);
     const preview = fs.readFileSync(path.join(build, 'preview', 'contact.html'), 'utf8');
