@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /preview/
 Sitemap: https://makegroup.co.kr/sitemap.xml
+Sitemap: https://makegroup.co.kr/image-sitemap.xml
