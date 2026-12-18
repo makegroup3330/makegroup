@@ -8,10 +8,16 @@
     document.querySelector('#receipt-title').textContent = '문의 전송을 완료했습니다.';
     document.querySelector('#receipt-message').textContent = '보내주신 프로젝트 내용을 확인한 뒤 회신드리겠습니다.';
   };
-  // This history flag restores the receipt UI after reload; it never sends an event.
-  if (window.history.state?.makegroupInquiryComplete) showComplete();
+  // A receipt can be valid even when the browser blocks history changes.
+  const attempt = fn => {
+    try { fn(); } catch (_) { /* Keep failures local to this integration. */ }
+  };
+  attempt(() => {
+    if (window.history.state?.makegroupInquiryComplete) showComplete();
+  });
+  let pending;
   try {
-    const pending = JSON.parse(window.sessionStorage.getItem(key));
+    pending = JSON.parse(window.sessionStorage.getItem(key));
     if (!pending || typeof pending.id !== 'string' ||
         !/^[a-f0-9-]{36}$/.test(pending.id) ||
         location.hash !== '#' + pending.id ||
@@ -21,24 +27,29 @@
     // Consume before queueing: reload, Back/Forward and duplicate script loads
     // must not send the same inquiry again. No form contents are stored or sent.
     window.sessionStorage.removeItem(key);
-    window.history.replaceState(
-      { ...window.history.state, makegroupInquiryComplete: true }, '', location.pathname
-    );
-    showComplete();
-    // Fire Meta Lead only after the verified FormSubmit return; never send form fields.
-    if (typeof window.fbq === 'function') window.fbq('track', 'Lead');
-    // Count a Naver lead only after the same verified FormSubmit return.
-    Promise.resolve(window.makegroupNaverReady).then(ready => {
-      if (!ready || !window.wcs || typeof window.wcs.trans !== 'function') return;
-      window.wcs.trans({ type: 'lead' });
-    });
+  } catch (_) {
+    // No verified return, no conversion.
+    return;
+  }
+  attempt(() => window.history.replaceState(
+    { ...window.history.state, makegroupInquiryComplete: true }, '', location.pathname
+  ));
+  attempt(showComplete);
+  // Each destination gets one independent attempt, only after verification.
+  attempt(() => {
     if (typeof window.gtag === 'function') {
       window.gtag('event', 'conversion', {
         send_to: 'AW-828540777/WuxBCMHz360ZEOmOiosD',
         transaction_id: pending.id
       });
     }
-  } catch (_) {
-    // Blocked storage must not break the receipt or generate an unverified lead.
-  }
+  });
+  attempt(() => {
+    if (typeof window.fbq === 'function') window.fbq('track', 'Lead');
+  });
+  Promise.resolve().then(() => window.makegroupNaverReady).then(ready => {
+    if (ready && typeof window.wcs?.trans === 'function') {
+      return window.wcs.trans({ type: 'lead' });
+    }
+  }).catch(() => { /* A blocked Naver tag must not interrupt this receipt. */ });
 })();
