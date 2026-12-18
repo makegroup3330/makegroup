@@ -394,5 +394,21 @@ test('quote form accepts two required fields and keeps direct contact available'
   assert.match(html,/href="mailto:Makegroupcg@naver.com"/);
   assert.doesNotMatch(form,/name="name"[^>]*required/);
   assert.equal((form.match(/data-example=/g)||[]).length,4);
-  assert.ok(html.indexOf('id="inquiry"') < html.indexOf('id="studio"'));
+});
+test('studio and location precede the quote form with separate direct links', () => {
+  const html = fs.readFileSync(path.join(root, 'contact.html'), 'utf8');
+  const studio = html.indexOf('id="studio"');
+  const location = html.indexOf('class="location-map"');
+  const inquiry = html.indexOf('id="inquiry"');
+  assert.ok(studio >= 0 && studio < location && location < inquiry);
+  assert.ok(inquiry < html.indexOf('id="inquiry-form"'));
+  assert.match(html.slice(studio, location), /<h1>/);
+  assert.match(html.slice(inquiry), /<h2 id="quote-title">/);
+  assert.equal((html.match(/id="inquiry"/g) || []).length, 1);
+  assert.equal((html.match(/id="studio"/g) || []).length, 1);
+  assert.match(html, /href="#studio"/);
+  assert.match(html, /href="#inquiry"/);
+  const home = fs.readFileSync(path.join(root,'index.html'),'utf8');
+  assert.match(home, /href="contact\.html#inquiry"/);
+  assert.match(home, /href="contact\.html"/);
 });
