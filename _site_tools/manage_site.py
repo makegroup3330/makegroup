@@ -82,6 +82,12 @@ def build(destination):
    if p.suffix=='.html' and p.name!='404.html':
     text=p.read_text(encoding='utf-8')
     text=text.replace(MEASUREMENT_SCRIPT_OLD,MEASUREMENT_SCRIPT_NEW)
+    # Keep attribution on the entry page even when the form is opened later.
+    if p.name!='inquiry-complete.html':
+     script='assets/ad-inquiry-source.js?v=20261218-quote'
+     text=text.replace('assets/ad-inquiry-source.js?v=20261201',script)
+     if 'assets/ad-inquiry-source.js' not in text:
+      text=text.replace('</head>',f'<script defer src="{script}"></script>\n</head>',1)
     if GOOGLE_TAG_MARKER not in text:
      assert '</head>' in text, f'Missing </head> in {p.name}'
      text=text.replace('</head>',GOOGLE_TAG_SNIPPET+'\n</head>',1)

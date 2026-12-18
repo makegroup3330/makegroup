@@ -264,6 +264,7 @@ test('production build installs exactly one standard Google tag and excludes pre
       const html = fs.readFileSync(path.join(build, name), 'utf8');
       assert.equal((html.match(/googletagmanager\.com\/gtag\/js\?id=AW-828540777/g) ?? []).length, 1, name);
       assert.equal((html.match(/gtag\('config', 'AW-828540777'\)/g) ?? []).length, 1, name);
+      assert.equal((html.match(/assets\/ad-inquiry-source\.js\?v=20261218-quote/g) ?? []).length, 1, name);
       assert.match(html, /assets\/ads-measurement\.js\?v=20261201-native-phone-v2/);
       assert.doesNotMatch(html, /assets\/ads-measurement\.js\?v=20261127-naver/);
     }
@@ -285,4 +286,113 @@ test('receipt initializes measurement before sending a completed inquiry event',
   const html = fs.readFileSync(path.join(root, 'inquiry-complete.html'), 'utf8');
   assert.match(html, /<meta name="robots" content="noindex,nofollow"/);
   assert.ok(html.indexOf('assets/ads-measurement.js') < html.indexOf('assets/inquiry-conversion.js'));
+});
+
+function journey() {
+  const storage = new Map();
+  function open(pathname, search = '', denied = false, hostname = 'makegroup.co.kr') {
+    const link = { href: 'contact.html#inquiry' };
+    const listeners = {};
+    const form = {
+      querySelector: () => form.field,
+      append(field) { form.field = field; field.remove = () => { delete form.field; }; },
+      addEventListener(name, cb) { listeners[name] = cb; }
+    };
+    const window = { location: { pathname, search, hostname },
+      sessionStorage: {
+        getItem: name => { if (denied) throw Error(); return storage.get(name); },
+        removeItem: name => storage.delete(name),
+        setItem(name, data) { if (denied) throw Error(); storage.set(name, data); }
+      }, addEventListener(name, cb) { listeners[name] = cb; }
+    };
+    const document = { querySelector: () => pathname === '/contact.html' ? form : null,
+      querySelectorAll: () => [link], createElement: () => ({}) };
+    vm.runInNewContext(source('ad-inquiry-source.js'), { window, document, URLSearchParams, Date });
+    return { link, form, listeners };
+  }
+  return { storage, open };
+}
+
+const fbQuery = '?utm_source=fb&utm_medium=paid_social&utm_campaign=makegroup_quote&utm_content=presale_landscape';
+for (const source of ['fb','ig']) {
+  for (const creative of ['company_services','presale_landscape']) {
+    test('retain source and creative on direct quote arrival: '+source+' '+creative,()=>{
+      const b=journey();
+      const q=fbQuery.replace('=fb','='+source).replace('presale_landscape',creative);
+      const {form,listeners}=b.open('/contact.html',q+'&fbclid=private');
+      listeners.pageshow(); listeners.submit();
+      assert.equal(form.field.value,q.slice(1).replace('='+source,source==='ig'?'=instagram':'=facebook'));
+    });
+  }
+}
+test('Facebook and Instagram recognized on entry and after browsing projects', () => {
+  for (const [from,to] of [['fb','facebook'],['ig','instagram']]) {
+    const b = journey();
+    const entry = b.open('/project-28.html',fbQuery.replace('=fb','='+from)+'&fbclid=private-value');
+    assert.equal(entry.link.href,'contact.html' + fbQuery.replace('=fb','='+to) + '#inquiry');
+    b.open('/projects.html');
+    const {form,listeners} = b.open('/contact.html');
+    assert.equal(form.field.value,fbQuery.slice(1).replace('=fb','='+to));
+    assert.equal(form.field.name,'advertising_source');
+    assert.doesNotMatch([...b.storage.values()].join(''), /private-value/);
+    listeners.submit();
+    assert.equal(form.field.type,'hidden');
+  }
+});
+test('prior factory and city campaign links still identify the correct source', () => {
+  for(const [campaign,creative] of [['factory_visualization','project49_aerial'],['makegroup_traffic','hero_city_project28']]) {
+    const q = '?utm_source=instagram&utm_medium=paid_social&utm_campaign='+campaign+'&utm_content='+creative;
+    const b = journey(); b.open('/project-49.html',q);
+    assert.equal(b.open('/contact.html').form.field.value, q.slice(1));
+  }
+});
+test('click IDs and arbitrary search strings are never copied into an inquiry', () => {
+  const b = journey();
+  b.open('/', '?gclid=private&q=private');
+  assert.equal(b.open('/contact.html').form.field.value,'utm_source=google&utm_medium=cpc');
+  for (const bad of ['?fbclid=private',fbQuery+'&utm_source=ig',fbQuery.replace('presale_landscape','private'),'?utm_campaign=private','?utm_source=ig&utm_medium=cpc']) {
+    b.open('/projects.html',fbQuery); b.open('/',bad);
+    assert.equal(b.open('/contact.html').form.field,undefined);
+  }
+});
+test('paid search channels only attach whitelisted codes', () => {
+  for(const source of ['google','kakao','naver']) {
+    const tags='utm_source='+source+'&utm_medium=cpc&utm_campaign=makegroup_quote_search&utm_content=inquiry';
+    const b=journey(); b.open('/index.html','?'+tags+'&utm_term=private');
+    assert.equal(b.open('/contact.html').form.field.value,tags);
+  }
+});
+test('lost storage, preview and expired sessions do not misattribute leads', () => {
+  const b = journey();
+  assert.ok(b.open('/contact.html',fbQuery,true).form.field);
+  b.open('/preview/contact.html',fbQuery);
+  b.open('/contact.html',fbQuery,false,'localhost');
+  assert.equal(b.storage.size,0);
+  b.open('/index.html',fbQuery);
+  const [name, value]=[...b.storage][0];
+  const current=b.open('/contact.html');
+  for (const at of [Date.now() - 7200001,Date.now()+10000]) {
+    b.storage.set(name,JSON.stringify({...JSON.parse(value),at}));
+    current.listeners.submit();
+    assert.equal(current.form.field,undefined);
+  }
+});
+test('lead is emitted exactly once on the Meta pixel for a verified receipt', () => {
+  const b=browser();
+  const events=[];
+  b.window.fbq=(...args)=>events.push(args);
+  b.run('contact-form.js'); b.submit();
+  assert.equal(events.length,0);
+  b.returnFromProvider(); b.run('inquiry-conversion.js');
+  assert.equal(events.filter(a=>a[1]==='Lead').length,1);
+});
+test('quote form accepts two required fields and keeps direct contact available', () => {
+  const html = fs.readFileSync(path.join(root,'contact.html'),'utf8');
+  const form = html.split('<form id="inquiry-form"')[1].split('</form>')[0];
+  assert.equal((form.match(/\srequired=/g)||[]).length,2);
+  assert.match(html,/href="tel:07041275640"/);
+  assert.match(html,/href="mailto:Makegroupcg@naver.com"/);
+  assert.doesNotMatch(form,/name="name"[^>]*required/);
+  assert.equal((form.match(/data-example=/g)||[]).length,4);
+  assert.ok(html.indexOf('id="inquiry"') < html.indexOf('id="studio"'));
 });
