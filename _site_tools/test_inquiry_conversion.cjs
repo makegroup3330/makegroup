@@ -109,6 +109,43 @@ test('a submitted inquiry only converts after returning with its matching receip
   assert.equal(b.conversions().length, 1, 'receipt reload must not count again');
 });
 
+for (const failure of ['meta', 'naver-ready', 'naver-lead', 'receipt-url']) {
+  test('verified Google inquiry is independent of ' + failure + ' failure', async () => {
+    const b = browser();
+    b.run('contact-form.js'); b.submit();
+    const id = JSON.parse(b.store.get(key)).id;
+    b.run('ads-measurement.js');
+    const fail = () => { throw new Error('simulated failure'); };
+    if (failure === 'meta') b.window.fbq = fail;
+    if (failure === 'naver-ready') Object.defineProperty(b.window, 'makegroupNaverReady', { get: fail });
+    if (failure === 'naver-lead') {
+      b.window.makegroupNaverReady = Promise.resolve(true);
+      b.window.wcs = { trans: fail };
+    }
+    if (failure === 'receipt-url') b.window.history.replaceState = fail;
+    b.returnFromProvider();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(b.conversions().length, 1);
+    assert.equal(b.conversions()[0][2].transaction_id, id);
+    assert.equal(b.conversions()[0][2].send_to, destination);
+    b.run('inquiry-conversion.js');
+    assert.equal(b.conversions().length, 1);
+  });
+}
+
+test('Google failure does not prevent Meta and Naver lead delivery', async () => {
+  const b = browser();
+  b.run('contact-form.js'); b.submit(); b.run('ads-measurement.js');
+  const leads = [];
+  b.window.gtag = () => { throw new Error('simulated Google failure'); };
+  b.window.fbq = (verb, event) => leads.push(verb + ':' + event);
+  b.window.makegroupNaverReady = Promise.resolve(true);
+  b.window.wcs = {trans: event => leads.push(event.type)};
+  b.returnFromProvider();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(leads, ['track:Lead', 'lead']);
+});
+
 test('invalid fields and another handler cancellation never mark a pending inquiry', () => {
   const b = browser(); b.run('contact-form.js'); b.setValid(false); b.submit();
   assert.equal(b.store.has(key), false); assert.equal(b.fields.button.disabled, false);
