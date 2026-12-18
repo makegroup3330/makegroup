@@ -1,89 +1,91 @@
+// Remember only known campaign names. No visitor IDs, query text or form data.
 (() => {
-  const projectPath = '/project-49.html';
-  const inquiryPath = '/contact.html';
-  const storageKey = 'makegroup.factory-visualization.source.v1';
-  const sourceLifetimeMs = 2 * 60 * 60 * 1000;
-  if (![projectPath, inquiryPath].includes(window.location.pathname)) return;
+  const { location } = window;
+  if (!['makegroup.co.kr', 'www.makegroup.co.kr'].includes(location.hostname) ||
+      location.pathname.startsWith('/preview/') || location.pathname === '/inquiry-complete.html' ||
+      window.makegroupSourceReady) return;
+  window.makegroupSourceReady = true;
 
-  const expectedTags = {
-    utm_medium: 'paid_social',
-    utm_campaign: 'factory_visualization',
-    utm_content: 'project49_aerial'
-  };
-  const supportedSources = new Map([
-    ['fb', 'facebook'], ['facebook', 'facebook'],
-    ['ig', 'instagram'], ['instagram', 'instagram'],
-    ['meta', 'meta']
+  const key = 'makegroup.inquiry.campaign.v2';
+  const ttl = 2 * 60 * 60 * 1000;
+  const sources = new Map([
+    ['facebook', 'facebook'], ['fb', 'facebook'], ['instagram', 'instagram'],
+    ['ig', 'instagram'], ['meta', 'meta'], ['google', 'google'], ['naver', 'naver'],
+    ['kakao', 'kakao'], ['daum', 'kakao']
   ]);
+  const campaigns = new Map([
+    ['factory_visualization', ['project49_aerial']],
+    ['makegroup_traffic', ['hero_city_project28']],
+    ['makegroup_quote', ['presale_landscape', 'company_services']],
+    ['makegroup_quote_search', ['inquiry']]
+  ]);
+  const classify = search => {
+    const p = new URLSearchParams(search);
+    const names = ['utm_source','utm_medium','utm_campaign','utm_content'];
+    if (names.some(n => p.getAll(n).length > 1)) return null;
+    const [origin,medium,campaign,content] = names.map(n => p.get(n));
+    // The opaque click identifier stays in the browser URL and is never copied.
+    const google = ['gclid','wbraid','gbraid'].some(n => !!p.get(n));
+    if (!origin && !medium && !campaign && !content && google)
+      return 'utm_source=google&utm_medium=cpc';
+    const src = sources.get(origin);
+    if (!src || (google && src !== 'google')) return null;
+    const social = ['facebook','instagram','meta'].includes(src);
+    if (medium !== (social ? 'paid_social' : 'cpc')) return null;
+    const data = new URLSearchParams({utm_source: src, utm_medium: medium});
+    if (campaign || content) {
+      if (!campaigns.get(campaign)?.includes(content) ||
+          social === (campaign === 'makegroup_quote_search')) return null;
+      data.set('utm_campaign', campaign);
+      data.set('utm_content', content);
+    }
+    return data.toString();
+  };
 
-  function sourceFromSearch() {
-    const query = new URLSearchParams(window.location.search);
-    const sources = query.getAll('utm_source');
-    if (sources.length !== 1 ||
-        !Object.entries(expectedTags).every(([key, value]) => {
-          const values = query.getAll(key);
-          return values.length === 1 && values[0] === value;
-        })) return null;
-    return supportedSources.get(sources[0]) || null;
-  }
-
-  function remember(source) {
+  const incoming = new URLSearchParams(location.search);
+  const tagged = [...incoming.keys()].some(n => n.startsWith('utm_') ||
+    ['fbclid','gclid','gbraid','wbraid','n_media','k_click_id'].includes(n));
+  const current = classify(location.search);
+  const remember = () => {
     try {
-      window.sessionStorage.setItem(storageKey, JSON.stringify({ source, at: Date.now() }));
+      if (current) window.sessionStorage.setItem(key, JSON.stringify({ tags:current, at:Date.now() }));
+      else if (tagged) window.sessionStorage.removeItem(key);
+    } catch (_) { /* Direct landing still works when storage is unavailable. */ }
+  };
+  remember();
+  const stored = () => {
+    try {
+      const v = JSON.parse(window.sessionStorage.getItem(key));
+      const age = Date.now() - v?.at;
+      if (typeof v?.tags === 'string' && Number.isFinite(v.at) && age >= 0 && age < ttl &&
+          classify(v.tags) === v.tags) return v.tags;
     } catch (_) {}
-  }
+    return null;
+  };
 
-  function rememberedSource() {
-    try {
-      const saved = JSON.parse(window.sessionStorage.getItem(storageKey));
-      if (!saved || !Number.isFinite(saved.at)) return null;
-      const age = Date.now() - saved.at;
-      if (age < 0 || age > sourceLifetimeMs) return null;
-      return supportedSources.get(saved.source) || null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  const source = sourceFromSearch();
-  if (window.location.pathname === projectPath) {
-    if (!source) return;
-    remember(source);
+  // Preserve the explicitly tagged inquiry route on project pages.
+  if (current && location.pathname !== '/contact.html') {
     for (const link of document.querySelectorAll('a[href="contact.html#inquiry"]')) {
-      const target = new URL(link.href);
-      target.searchParams.set('utm_source', source);
-      for (const [key, value] of Object.entries(expectedTags)) {
-        target.searchParams.set(key, value);
-      }
-      link.href = target.href;
+      link.href = 'contact.html?' + current + '#inquiry';
     }
-    return;
   }
-
   const form = document.querySelector('#inquiry-form');
-  if (!form) return;
-
-  // Attach only known ad tags to the existing inquiry submission.
-  // The conversion pixel and form validation remain independent.
-  function prepareSourceField() {
-    const recordedSource = source || rememberedSource();
+  if (!form || location.pathname !== '/contact.html') return;
+  const arrived = Date.now();
+  const sync = () => {
+    const age = Date.now() - arrived;
+    const value = stored() || (age >= 0 && age < ttl && current);
     let field = form.querySelector('input[name="advertising_source"]');
-    if (!recordedSource) {
-      field?.remove();
-      return;
-    }
+    if (!value) { field?.remove(); return; }
     if (!field) {
       field = document.createElement('input');
       field.type = 'hidden';
       field.name = 'advertising_source';
       form.append(field);
     }
-    field.value = new URLSearchParams({
-      utm_source: recordedSource,
-      ...expectedTags
-    }).toString();
-  }
-
-  prepareSourceField();
-  window.addEventListener('pageshow', prepareSourceField);
+    field.value = value;
+  };
+  sync();
+  window.addEventListener('pageshow', sync);
+  form.addEventListener('submit', sync);
 })();

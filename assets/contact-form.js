@@ -40,3 +40,46 @@
   // A failed navigation or Back must allow the visitor to retry their saved entry.
   window.addEventListener('pageshow', restore);
 })();
+
+// Editing or browsing examples never submits the form or triggers an ad event.
+(() => {
+  const sampleBox = document.querySelector('.quote-samples');
+  const note = document.querySelector('#inquiry-message');
+  if (sampleBox && note) {
+    const samples = Array.from(sampleBox.querySelectorAll('[data-example]'));
+    const updateExamples = () => {
+      const current = samples.find(button => note.value === button.dataset.example);
+      for (const button of samples) {
+        button.disabled = !!note.value.trim() && !current;
+        button.setAttribute('aria-pressed', String(button === current));
+      }
+    };
+    for (const button of samples) {
+      button.addEventListener('click', () => {
+        if (note.value.trim() && !samples.some(b => b.dataset.example === note.value)) return;
+        note.value = note.value === button.dataset.example ? '' : button.dataset.example;
+        note.setCustomValidity('');
+        updateExamples();
+      });
+    }
+    note.addEventListener('input', () => {
+      note.setCustomValidity(note.value && !note.value.trim() ? '문의 내용을 입력해 주세요.' : '');
+      updateExamples();
+    });
+    window.addEventListener('pageshow', updateExamples);
+    sampleBox.hidden = false;
+    updateExamples();
+  }
+  const controls = document.querySelector('.quote-arrows');
+  const slides = Array.from(document.querySelectorAll('.quote-slides figure'));
+  if (!controls || slides.length < 2) return;
+  let i = 0;
+  controls.querySelectorAll('button').forEach((button, direction) => {
+    button.addEventListener('click', () => {
+      slides[i].hidden = true;
+      i = (i + (direction ? 1 : -1) + slides.length) % slides.length;
+      slides[i].hidden = false;
+    });
+  });
+  controls.hidden = false;
+})();
