@@ -43,6 +43,15 @@
 
 // Editing or browsing examples never submits the form or triggers an ad event.
 (() => {
+  // Same-page links should dismiss the mobile menu without intercepting the hash.
+  const menu = document.querySelector('.quote-page .menu-toggle');
+  if (menu) {
+    const navigation = document.querySelector('#navigation');
+    navigation?.addEventListener('click', event => {
+      const target = event.target.closest('a[href="#studio"],a[href="#inquiry"]');
+      if (target && menu.getAttribute('aria-expanded') === 'true') menu.click();
+    });
+  }
   const sampleBox = document.querySelector('.quote-samples');
   const note = document.querySelector('#inquiry-message');
   if (sampleBox && note) {

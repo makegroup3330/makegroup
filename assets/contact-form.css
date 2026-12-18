@@ -3,8 +3,11 @@
 .quote-page { --ink:#182c32; --sea:#005f64; --line:#c8d4d3 }
 .quote-page .header { height:80px }
 .quote-page .nav-contact { color:var(--sea) }
-.quote-page .page-intro h2 { font-size:clamp(32px,4vw,56px) }
-.quote-page #studio { border-top:1px solid var(--line) }
+.quote-page #studio h1 { font-size:clamp(32px,4vw,56px) }
+/* The header scrolls with the page. Land directly on the requested section. */
+html:has(.quote-page) { scroll-behavior:auto; scroll-padding-top:0 }
+.quote-page #studio { scroll-margin-top:80px }
+.quote-page #inquiry { scroll-margin-top:16px }
 .quote { display:grid; grid-template-columns:minmax(0,1.04fr) minmax(440px,1fr);
   gap:clamp(36px,5vw,88px); max-width:1440px; margin:0 auto;
   padding:8px 40px clamp(45px,6vw,92px); color:var(--ink) }
@@ -28,7 +31,7 @@
 .quote .quote-kicker { display:flex; align-items:center; gap:10px; margin-bottom:14px;
   font:600 11px/1.4 Arial,sans-serif; letter-spacing:.14em; color:var(--sea) }
 .quote-kicker span { width:26px; height:1px; background:currentColor }
-.quote h1 { font-size:clamp(35px,3.45vw,52px); letter-spacing:-.055em; line-height:1.23; font-weight:600 }
+.quote #quote-title { font-size:clamp(35px,3.45vw,52px); letter-spacing:-.055em; line-height:1.23; font-weight:600 }
 .quote .quote-copy { font-size:16px; line-height:1.65; margin:14px 0 26px; letter-spacing:-.025em; color:#475c60 }
 .quote-fields { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:14px; margin-bottom:20px }
 .quote label { font-size:14px; line-height:1.45; margin:0; font-weight:600; min-width:0 }
@@ -95,7 +98,7 @@
   .quote-arrows svg { width:23px; height:23px; stroke-width:2 }
   .quote-panel { padding:0 }
   .quote .quote-kicker { display:none }
-  .quote h1 { font-size:clamp(28px,7.8vw,34px) }
+  .quote #quote-title { font-size:clamp(28px,7.8vw,34px) }
   .quote .quote-copy { margin:8px 0 18px; font-size:14px; line-height:1.55 }
   .quote-fields { gap:9px; margin-bottom:16px }
   .quote form input,.quote form textarea { padding:10px; scroll-margin-bottom:92px }
@@ -116,7 +119,7 @@
   .quote-direct span { display:inline }
   .quote-direct b { display:none }
   .quote-guide { margin-top:18px }
-  .quote-page .page-intro h2 { font-size:28px }
+  .quote-page #studio h1 { font-size:28px }
 }
 @media(max-width:355px) {
   .quote-fields { grid-template-columns:1fr }
@@ -124,7 +127,4 @@
 }
 @media(max-height:525px) and (max-width:860px) {
   .quote-page:has(#inquiry-form :focus) .quote-direct { position:static; box-shadow:none; margin-top:16px }
-}
-@media(prefers-reduced-motion:reduce) {
-  html:has(.quote-page) { scroll-behavior:auto }
 }
