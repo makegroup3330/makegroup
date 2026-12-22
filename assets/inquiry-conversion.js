@@ -47,6 +47,11 @@
   attempt(() => {
     if (typeof window.fbq === 'function') window.fbq('track', 'Lead');
   });
+  Promise.resolve().then(() => window.makegroupKakaoReady).then(tracker => {
+    if (tracker && typeof tracker.participation === 'function') {
+      return tracker.participation('Consulting');
+    }
+  }).catch(() => { /* A blocked pixel must not interrupt this receipt. */ });
   Promise.resolve().then(() => window.makegroupNaverReady).then(ready => {
     if (ready && typeof window.wcs?.trans === 'function') {
       return window.wcs.trans({ type: 'lead' });

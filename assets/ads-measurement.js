@@ -23,6 +23,42 @@
     });
   });
 
+  // Never send form fields or a receipt identifier to Kakao.
+  // Load independently of the other providers and resolve even if blocked.
+  if (window.location.pathname !== '/payment.html' &&
+      window.location.pathname !== '/404.html') {
+    window.makegroupKakaoReady = new Promise(resolve => {
+      const script = document.createElement('script');
+      script.async = true;
+      script.charset = 'UTF-8';
+      script.referrerPolicy = 'strict-origin';
+      script.src = 'https://t1.daumcdn.net/kas/static/kp.js';
+      script.onerror = () => resolve(null);
+      script.onload = () => {
+        try {
+          // On the receipt page, wait for the return handler to clear the hash.
+          if (window.location.pathname === '/inquiry-complete.html' && window.location.hash) {
+            resolve(null);
+            return;
+          }
+          const tracker = window.kakaoPixel('5788272058965576987');
+          tracker.pageView();
+          resolve(tracker);
+        } catch (_) { resolve(null); }
+      };
+      // A very fast cache hit must not run before the deferred receipt handler.
+      const start = () => {
+        try { document.head.appendChild(script); } catch (_) { resolve(null); }
+      };
+      if (window.location.pathname === '/inquiry-complete.html' &&
+          ['loading', 'interactive'].includes(document.readyState)) {
+        document.addEventListener('DOMContentLoaded', start, { once: true });
+      } else {
+        start();
+      }
+    }).catch(() => null);
+  }
+
   // Meta Pixel for MAKE GROUP website traffic. Keep this limited to PageView;
   // inquiry completion is emitted only by the verified return flow below.
   !function(f,b,e,v,n,t,s) {
