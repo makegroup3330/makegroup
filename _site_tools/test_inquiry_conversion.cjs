@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, webcrypto } = require('node:crypto');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const source = name => fs.readFileSync(path.join(root, 'assets', name), 'utf8');
@@ -31,7 +31,7 @@ function browser({ hostname = 'makegroup.co.kr', pathname = '/contact.html', den
     removeAttribute: name => attributes.delete(name),
     addEventListener: (name, fn) => { formEvents[name] = fn; }
   };
-  const location = { hostname, pathname, hash: '', origin: 'https://' + hostname,
+  const location = { hostname, pathname, hash: '', search: '', origin: 'https://' + hostname,
     href: 'https://' + hostname + pathname };
   const storage = {
     getItem(name) { if (denied) throw new Error('blocked'); return store.get(name) ?? null; },
@@ -44,33 +44,45 @@ function browser({ hostname = 'makegroup.co.kr', pathname = '/contact.html', den
     gtag(...args) { this.dataLayer.push(args); },
     setTimeout: () => 1, clearTimeout: () => {},
     history: { state: null, replaceState(state, _, url) {
-      this.state = state; location.hash = ''; location.pathname = url;
+      this.state = state; location.hash = ''; location.search = ''; location.pathname = url;
+      location.href = location.origin + url;
     } },
     addEventListener: (name, fn) => { listeners[name] = fn; }
   };
+  const ready = [];
   const document = {
     querySelector(selector) {
       return ({ '#inquiry-form': form, '#receipt-title': fields.title,
         '#receipt-message': fields.message })[selector] ?? null;
     },
     querySelectorAll: () => [],
-    addEventListener: (name, fn) => { documentListeners[name] = fn; },
+    addEventListener: (name, fn) => {
+      if (name === 'DOMContentLoaded') ready.push(fn);
+      else documentListeners[name] = fn;
+    },
     createElement: () => ({}),
     getElementsByTagName: () => [{ parentNode: {
       insertBefore: script => scripts.push(script)
     } }],
     head: { appendChild: script => scripts.push(script) }
   };
-  const context = vm.createContext({ window, document, Date, JSON, Number });
+  const context = vm.createContext({ window, document, Date, JSON, Number, URLSearchParams });
   const run = name => vm.runInContext(source(name), context);
   const submit = (defaultPrevented = false) => {
     const event = { defaultPrevented, preventDefault() { this.defaultPrevented = true; } };
     formEvents.submit(event); return event;
   };
-  const returnFromProvider = () => {
+  const returnFromProvider = beforeTags => {
     const url = new URL(fields.next.value);
     location.pathname = url.pathname; location.hash = url.hash;
-    run('ads-measurement.js'); run('inquiry-conversion.js');
+    location.search = url.search; location.href = url.href;
+    document.readyState = 'loading';
+    run('inquiry-conversion.js');
+    beforeTags?.();
+    document.readyState = 'interactive';
+    run('ads-measurement.js');
+    for (const fn of ready.splice(0)) fn();
+    document.readyState = 'complete';
   };
   const conversions = () => Array.from(window.dataLayer ?? [])
     .map(args => Array.from(args)).filter(args => args[0] === 'event');
@@ -94,7 +106,7 @@ test('a submitted inquiry only converts after returning with its matching receip
   const pending = JSON.parse(b.store.get(key));
   assert.equal(b.fields.button.disabled, true);
   assert.equal(b.attributes.get('aria-busy'), 'true');
-  assert.equal(b.fields.next.value, 'https://makegroup.co.kr/inquiry-complete.html#' + pending.id);
+  assert.equal(b.fields.next.value, 'https://makegroup.co.kr/inquiry-complete.html?receipt=' + pending.id);
   b.returnFromProvider();
   assert.equal(b.store.has(key), false);
   assert.equal(b.fields.title.textContent, '문의 전송을 완료했습니다.');
@@ -162,8 +174,9 @@ test('duplicate clicks and focus cannot create another native POST attempt', () 
 
 test('Back to form clears the old attempt and permits a new inquiry', () => {
   const b = browser(); b.run('contact-form.js'); b.submit(); const old = b.store.get(key);
-  b.listeners.pageshow(); assert.equal(b.store.has(key), false);
+  b.listeners.pageshow({persisted:true}); assert.equal(b.store.has(key), false);
   assert.equal(b.fields.button.disabled, false);
+  assert.equal(b.fields.next.value, 'https://makegroup.co.kr/inquiry-complete.html');
   b.submit(); assert.notEqual(b.store.get(key), old);
 });
 
@@ -269,6 +282,10 @@ test('production build installs exactly one standard Google tag and excludes pre
       assert.doesNotMatch(html, /assets\/ads-measurement\.js\?v=20261127-naver/);
     }
     const receipt = fs.readFileSync(path.join(build, 'inquiry-complete.html'), 'utf8');
+    assert.ok(receipt.indexOf('assets/inquiry-conversion.js') > 0);
+    assert.ok(receipt.indexOf('assets/inquiry-conversion.js') < receipt.indexOf('googletagmanager.com'));
+    assert.match(receipt, /<script src="assets\/inquiry-conversion\.js\?v=20261223-return"/);
+    assert.match(fs.readFileSync(path.join(build, 'contact.html'), 'utf8'), /contact-form\.js\?v=20261223-return/);
     assert.equal((receipt.match(/googletagmanager\.com\/gtag\/js\?id=AW-828540777/g) ?? []).length, 1);
     assert.match(receipt, /assets\/ads-measurement\.js\?v=20261222-kakao/);
     const error = fs.readFileSync(path.join(build, '404.html'), 'utf8');
@@ -282,11 +299,61 @@ test('production build installs exactly one standard Google tag and excludes pre
   }
 });
 
-test('receipt initializes measurement before sending a completed inquiry event', () => {
+test('receipt strips the ID before loading pixels and waits for deferred measurement', () => {
   const html = fs.readFileSync(path.join(root, 'inquiry-complete.html'), 'utf8');
   assert.match(html, /<meta name="robots" content="noindex,nofollow"/);
-  assert.ok(html.indexOf('assets/ads-measurement.js') < html.indexOf('assets/inquiry-conversion.js'));
+  assert.match(html, /<meta name="referrer" content="no-referrer"/);
+  assert.ok(html.indexOf('assets/inquiry-conversion.js') < html.indexOf('assets/ads-measurement.js'));
+  const b = browser(); b.run('contact-form.js'); b.submit();
+  b.returnFromProvider(() => {
+    assert.equal(b.window.location.href,'https://makegroup.co.kr/inquiry-complete.html');
+    assert.equal(b.conversions().length, 0);
+    assert.equal(b.scripts.length, 0);
+  });
+  assert.equal(b.conversions().length, 1);
 });
+
+for (const mode of ['fragment dropped', 'legacy fragment', 'late initial pageshow', 'no randomUUID', 'late Google tag']) {
+  test('one verified conversion despite ' + mode, () => {
+    const b = browser(); b.run('contact-form.js');
+    if (mode === 'no randomUUID') b.window.crypto = {getRandomValues: webcrypto.getRandomValues.bind(webcrypto)};
+    b.submit();
+    if (mode === 'late initial pageshow') b.listeners.pageshow({persisted:false});
+    if (mode === 'fragment dropped') b.fields.next.value = b.fields.next.value.split('#')[0];
+    if (mode === 'legacy fragment') b.fields.next.value = b.fields.next.value.replace('?receipt=', '#');
+    if (mode === 'late Google tag') delete b.window.gtag;
+    const id = JSON.parse(b.store.get(key)).id;
+    b.returnFromProvider();
+    b.returnFromProvider();
+    assert.equal(b.conversions().length, 1);
+    assert.equal(b.conversions()[0][2].transaction_id, id);
+    assert.equal(b.conversions()[0][2].send_to, destination);
+  });
+}
+
+for (const mode of ['missing', 'empty', 'duplicated', 'mixed', 'wrong', 'other-tab']) {
+  test('unverified return cannot produce a lead on any channel: ' + mode, async () => {
+    const b = browser(); b.run('contact-form.js'); b.submit();
+    const url = new URL(b.fields.next.value);
+    const id = url.searchParams.get('receipt');
+    if (mode === 'missing') url.search = '';
+    if (mode === 'empty') url.search = '?receipt=';
+    if (mode === 'duplicated') url.searchParams.append('receipt', id);
+    if (mode === 'mixed') url.hash = id;
+    if (mode === 'wrong') url.searchParams.set('receipt', randomUUID());
+    if (mode === 'other-tab') b.store.clear();
+    b.fields.next.value = url.href;
+    const calls = fakeKakao(b);
+    b.window.fbq = (type,name) => calls.push([name]);
+    b.returnFromProvider();
+    b.window.makegroupNaverReady = Promise.resolve(true);
+    b.window.wcs = {trans: event => calls.push([event.type])};
+    b.scripts.find(s => s.src === kakaoURL).onload();
+    await drainKakao();
+    assert.equal(b.conversions().length, 0);
+    assert.equal(calls.filter(([type]) => /lead/i.test(type)).length, 0);
+  });
+}
 
 function journey() {
   const storage = new Map();
