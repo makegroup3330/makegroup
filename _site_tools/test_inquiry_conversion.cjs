@@ -209,7 +209,7 @@ test('shared measurement script does not duplicate Google tag or page-load conve
   vm.runInNewContext('{\n' + source('ads-measurement.js') + '\n}', { window: b.window,
     document: { querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {},
       createElement: () => ({}), head: { appendChild: script => b.scripts.push(script) } }, Date });
-  assert.equal(b.scripts.length, 2); assert.equal(b.conversions().length, 0);
+  assert.equal(b.scripts.length, 3); assert.equal(b.conversions().length, 0);
 });
 
 test('telephone-link taps send a diagnostic event without delaying native dialer behavior', () => {
@@ -265,12 +265,12 @@ test('production build installs exactly one standard Google tag and excludes pre
       assert.equal((html.match(/googletagmanager\.com\/gtag\/js\?id=AW-828540777/g) ?? []).length, 1, name);
       assert.equal((html.match(/gtag\('config', 'AW-828540777'\)/g) ?? []).length, 1, name);
       assert.equal((html.match(/assets\/ad-inquiry-source\.js\?v=20261218-quote/g) ?? []).length, 1, name);
-      assert.match(html, /assets\/ads-measurement\.js\?v=20261201-native-phone-v2/);
+      assert.match(html, /assets\/ads-measurement\.js\?v=20261222-kakao/);
       assert.doesNotMatch(html, /assets\/ads-measurement\.js\?v=20261127-naver/);
     }
     const receipt = fs.readFileSync(path.join(build, 'inquiry-complete.html'), 'utf8');
     assert.equal((receipt.match(/googletagmanager\.com\/gtag\/js\?id=AW-828540777/g) ?? []).length, 1);
-    assert.match(receipt, /assets\/ads-measurement\.js\?v=20261201-native-phone-v2/);
+    assert.match(receipt, /assets\/ads-measurement\.js\?v=20261222-kakao/);
     const error = fs.readFileSync(path.join(build, '404.html'), 'utf8');
     assert.doesNotMatch(error, /googletagmanager\.com\/gtag\/js\?id=AW-828540777/);
     const preview = fs.readFileSync(path.join(build, 'preview', 'contact.html'), 'utf8');
@@ -411,4 +411,67 @@ test('studio and location precede the quote form with separate direct links', ()
   const home = fs.readFileSync(path.join(root,'index.html'),'utf8');
   assert.match(home, /href="contact\.html#inquiry"/);
   assert.match(home, /href="contact\.html"/);
+});
+
+const kakaoURL = 'https://t1.daumcdn.net/kas/static/kp.js';
+function fakeKakao(b) {
+  const calls = [];
+  b.window.kakaoPixel = id => {
+    assert.match(id, /^\d{8,24}$/);
+    return {
+      pageView: (...args) => calls.push(['view', ...args]),
+      participation: (...args) => calls.push(['lead', ...args])
+    };
+  };
+  return calls;
+}
+const drainKakao = () => new Promise(resolve => setImmediate(resolve));
+test('Kakao sends only pageView on the production landing page', async () => {
+  const b = browser({ pathname: '/index.html', hostname: 'www.makegroup.co.kr' });
+  const calls = fakeKakao(b);
+  b.run('ads-measurement.js'); b.run('ads-measurement.js');
+  const scripts = b.scripts.filter(s => s.src === kakaoURL);
+  assert.equal(scripts.length, 1);
+  scripts[0].onload();
+  await drainKakao();
+  assert.deepEqual(calls, [['view']]);
+});
+test('a verified quote produces a single Consulting event after late SDK load', async () => {
+  const b = browser(); const calls = fakeKakao(b);
+  b.run('contact-form.js'); b.submit(); b.returnFromProvider();
+  await drainKakao();
+  assert.equal(b.window.location.hash, '');
+  assert.deepEqual(calls, []);
+  b.scripts.find(s => s.src === kakaoURL).onload();
+  b.run('inquiry-conversion.js');
+  await drainKakao();
+  assert.deepEqual(calls, [['view'], ['lead','Consulting']]);
+  assert.equal(b.conversions().length, 1);
+});
+test('direct entry to receipt and a phone tap do not send a Kakao lead', async () => {
+  const b = browser({pathname: '/inquiry-complete.html'}); const calls = fakeKakao(b);
+  b.run('ads-measurement.js'); b.run('inquiry-conversion.js');
+  b.scripts.find(s => s.src === kakaoURL).onload(); b.clickLink('tel:123');
+  await drainKakao();
+  assert.deepEqual(calls, [['view']]);
+});
+test('Kakao suppresses unverified receipt fragments', async () => {
+  const b = browser({pathname: '/inquiry-complete.html'}); const calls = fakeKakao(b);
+  b.window.location.hash = '#bad'; b.run('ads-measurement.js'); b.run('inquiry-conversion.js');
+  b.scripts.find(s => s.src === kakaoURL).onload();
+  await drainKakao(); assert.deepEqual(calls, []);
+});
+for (const pathname of ['/payment.html','/404.html','/preview/index.html']) {
+  test('no Kakao script on '+pathname, () => {
+    const b = browser({pathname}); b.run('ads-measurement.js');
+    assert.equal(b.scripts.some(s => s.src === kakaoURL), false);
+  });
+}
+test('Kakao script failure leaves existing conversion handlers independent', async () => {
+  const b = browser(); const calls = fakeKakao(b);
+  b.run('contact-form.js'); b.submit(); b.returnFromProvider();
+  b.scripts.find(s => s.src === kakaoURL).onerror();
+  await drainKakao();
+  assert.deepEqual(calls, []); assert.equal(b.conversions().length, 1);
+  assert.equal(b.fields.title.textContent,'문의 전송을 완료했습니다.');
 });
