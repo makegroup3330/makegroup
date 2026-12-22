@@ -7,9 +7,24 @@
   const key = 'makegroup.inquiry.pending.v1';
   const live = ['makegroup.co.kr', 'www.makegroup.co.kr'].includes(window.location.hostname)
     && window.location.pathname === '/contact.html';
+  const receipt = window.location.origin + '/inquiry-complete.html';
+  const receiptId = () => {
+    if (typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    // Some in-app browsers support Web Crypto but not randomUUID.
+    const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    return Array.from(bytes, (byte, i) =>
+      ([4, 6, 8, 10].includes(i) ? '-' : '') + byte.toString(16).padStart(2, '0')
+    ).join('');
+  };
   let pending = false;
-  const restore = () => {
+  const restore = event => {
+    // The first pageshow may arrive after a fast submit while images load.
+    // Only a real return to the cached form should cancel an in-flight POST.
+    if (pending && !event.persisted) return;
     pending = false;
+    if (live && next) next.value = receipt;
     button.disabled = false;
     form.removeAttribute('aria-busy');
     status.textContent = '';
@@ -19,18 +34,21 @@
   form.addEventListener('submit', event => {
     if (event.defaultPrevented || !form.checkValidity()) return;
     if (pending) { event.preventDefault(); return; }
+    if (live && next) next.value = receipt;
     try {
       window.sessionStorage.removeItem(key);
       if (live && next && !form.querySelector('[name="_honey"]').value) {
-        const id = window.crypto.randomUUID();
+        const id = receiptId();
         window.sessionStorage.setItem(key, JSON.stringify({
           id, at: Date.now(), source: window.location.pathname
         }));
-        next.value = window.location.origin + '/inquiry-complete.html#' + id;
+        // FormSubmit documents query parameters for _next. Fragments can
+        // disappear at a redirect. Use only this random, single-use ID.
+        next.value = receipt + '?receipt=' + id;
       }
     } catch (_) {
       // FormSubmit must still work if browser storage is unavailable.
-      if (next) next.value = 'https://makegroup.co.kr/inquiry-complete.html';
+      if (live && next) next.value = receipt;
     }
     pending = true;
     button.disabled = true;
