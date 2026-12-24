@@ -278,7 +278,7 @@ test('production build installs exactly one standard Google tag and excludes pre
       assert.equal((html.match(/googletagmanager\.com\/gtag\/js\?id=AW-828540777/g) ?? []).length, 1, name);
       assert.equal((html.match(/gtag\('config', 'AW-828540777'\)/g) ?? []).length, 1, name);
       assert.equal((html.match(/assets\/ad-inquiry-source\.js\?v=20261225-source/g) ?? []).length, 1, name);
-      assert.match(html, /assets\/ads-measurement\.js\?v=20261222-kakao/);
+      assert.match(html, /assets\/ads-measurement\.js\?v=20261225-kakaocdn/);
       assert.doesNotMatch(html, /makegroup:google-ready/);
       assert.doesNotMatch(html, /assets\/ads-measurement\.js\?v=20261127-naver/);
     }
@@ -293,7 +293,7 @@ test('production build installs exactly one standard Google tag and excludes pre
     assert.ok(signal < receipt.indexOf('rel="stylesheet"'));
     assert.equal(receipt.split('makegroup:google-ready').length,2);
     assert.doesNotMatch(receipt, /ad-inquiry-source/);
-    assert.match(receipt, /assets\/ads-measurement\.js\?v=20261222-kakao/);
+    assert.match(receipt, /assets\/ads-measurement\.js\?v=20261225-kakaocdn/);
     const error = fs.readFileSync(path.join(build, '404.html'), 'utf8');
     assert.doesNotMatch(error, /googletagmanager\.com\/gtag\/js\?id=AW-828540777/);
     const preview = fs.readFileSync(path.join(build, 'preview', 'contact.html'), 'utf8');
@@ -488,7 +488,7 @@ test('studio and location precede the quote form with separate direct links', ()
   assert.match(home, /href="contact\.html"/);
 });
 
-const kakaoURL = 'https://t1.daumcdn.net/kas/static/kp.js';
+const kakaoURL = 'https://t1.kakaocdn.net/kas/static/kp.js';
 function fakeKakao(b) {
   const calls = [];
   b.window.kakaoPixel = id => {
