@@ -19,18 +19,40 @@
     ['makegroup_quote', ['presale_landscape', 'company_services']],
     ['makegroup_quote_search', ['inquiry']]
   ]);
+  // These are signals only. Keep the canonical source, not the identifier,
+  // the matched keyword, the user's query, or the full landing page URL.
+  const googleIds = ['gclid','wbraid','gbraid'];
+  const naverIds = ['n_media','n_ad','n_ad_group','n_keyword_id','n_campaign'];
+  const kakaoIds = ['kclid','k_click_id','k_campaign','k_adgroup','k_media','k_keyword_id'];
+  const markers = [...googleIds, ...naverIds, ...kakaoIds, 'fbclid'];
   const classify = search => {
     const p = new URLSearchParams(search);
     const names = ['utm_source','utm_medium','utm_campaign','utm_content'];
-    if (names.some(n => p.getAll(n).length > 1)) return null;
+    if ([...names, ...markers].some(n => p.getAll(n).length > 1)) return null;
     const [origin,medium,campaign,content] = names.map(n => p.get(n));
-    // The opaque click identifier stays in the browser URL and is never copied.
-    const google = ['gclid','wbraid','gbraid'].some(n => !!p.get(n));
-    if (!origin && !medium && !campaign && !content && google)
-      return 'utm_source=google&utm_medium=cpc';
+    const present = n => p.has(n);
+    const nonempty = n => !!p.get(n)?.trim();
+    const hasGoogle = googleIds.some(present);
+    const hasNaver = naverIds.some(present);
+    const hasKakao = kakaoIds.some(present);
+    if ([hasGoogle, hasNaver, hasKakao, present('fbclid')].filter(Boolean).length > 1) return null;
+    if (hasGoogle && !googleIds.some(nonempty)) return null;
+    if (hasNaver && !(/^\d+$/.test(p.get('n_media')) ||
+        /^nad-[\w-]+$/.test(p.get('n_ad')) || /^grp-[\w-]+$/.test(p.get('n_ad_group')) ||
+        /^nkw-[\w-]+$/.test(p.get('n_keyword_id')))) return null;
+    const premium = sources.get(origin) === 'kakao' && medium === 'keyword' &&
+      campaign === 'PREMIUM_LINK' && !content;
+    if (hasKakao && !premium && !nonempty('kclid') && !nonempty('k_click_id') &&
+        !(/^PREMIUM_LINK_(SEARCH|CONTENT)$/.test(p.get('k_media')) &&
+          /^\d+$/.test(p.get('k_campaign')))) return null;
+    const auto = hasNaver ? 'naver' : hasKakao ? 'kakao' : hasGoogle ? 'google' : null;
+    // A Facebook link click alone is not evidence of a paid ad.
+    if (auto && !names.some(present)) return 'utm_source=' + auto + '&utm_medium=cpc';
     const src = sources.get(origin);
-    if (!src || (google && src !== 'google')) return null;
+    if (!src || (auto && auto !== src)) return null;
     const social = ['facebook','instagram','meta'].includes(src);
+    if (present('fbclid') && !social) return null;
+    if (premium) return 'utm_source=kakao&utm_medium=cpc';
     if (medium !== (social ? 'paid_social' : 'cpc')) return null;
     const data = new URLSearchParams({utm_source: src, utm_medium: medium});
     if (campaign || content) {
@@ -44,15 +66,28 @@
 
   const incoming = new URLSearchParams(location.search);
   const tagged = [...incoming.keys()].some(n => n.startsWith('utm_') ||
-    ['fbclid','gclid','gbraid','wbraid','n_media','k_click_id'].includes(n));
+    markers.includes(n) || ['n_query','n_keyword','k_query','k_keyword'].includes(n));
   const current = classify(location.search);
+  // An untagged arrival from a different site starts a fresh journey.
+  let previousPath = null;
+  let external = false;
+  if (document.referrer) {
+    try {
+      const previous = new URL(document.referrer);
+      external = previous.origin !== location.origin;
+      if (!external) previousPath = previous.pathname;
+    } catch (_) { /* A missing referrer never blocks the inquiry. */ }
+  }
+  const arrived = Date.now();
   const remember = () => {
     try {
-      if (current) window.sessionStorage.setItem(key, JSON.stringify({ tags:current, at:Date.now() }));
-      else if (tagged) window.sessionStorage.removeItem(key);
-    } catch (_) { /* Direct landing still works when storage is unavailable. */ }
+      const storage = window.sessionStorage;
+      if (current) storage.setItem(key, JSON.stringify({ tags:current, at:arrived }));
+      else if (tagged || external) storage.removeItem(key);
+      return true;
+    } catch (_) { return false; }
   };
-  remember();
+  const saved = remember();
   const stored = () => {
     try {
       const v = JSON.parse(window.sessionStorage.getItem(key));
@@ -63,18 +98,44 @@
     return null;
   };
 
-  // Preserve the explicitly tagged inquiry route on project pages.
-  if (current && location.pathname !== '/contact.html') {
+  // Preserve existing tagged inquiry links. Do not re-tag internal navigation
+  // for native search clicks when the original source is available in storage.
+  if (current && !saved) {
+    // Storage denied: carry only the allowlisted values across site pages.
+    // Recheck on click since the homepage slider can replace the link.
+    const carry = link => {
+      const href = link?.getAttribute?.('href') || link?.href;
+      const match = /^(\/?(?:(?:index|projects|architecture|guidelines|contact|project-\d+)\.html)|\/)(#(?:inquiry|studio|work|main))?$/.exec(href);
+      if (match && Date.now() - arrived < ttl) link.href = match[1] + '?' + current + (match[2] || '');
+    };
+    for (const link of document.querySelectorAll('a[href]')) carry(link);
+    document.addEventListener?.('click', e => carry(e.target?.closest?.('a[href]')), true);
+  } else if (current && incoming.has('utm_source') && location.pathname !== '/contact.html') {
     for (const link of document.querySelectorAll('a[href="contact.html#inquiry"]')) {
       link.href = 'contact.html?' + current + '#inquiry';
     }
   }
   const form = document.querySelector('#inquiry-form');
   if (!form || location.pathname !== '/contact.html') return;
-  const arrived = Date.now();
+
+  // Only a coarse, same-site page category goes in the inquiry. Never copy
+  // document.referrer or collect external browsing history.
+  if (previousPath) {
+    const pages = new Map([['/', '메인'], ['/index.html', '메인'], ['/projects.html', '프로젝트 목록'],
+      ['/architecture.html', '갤러리'], ['/guidelines.html', '제작 안내']]);
+    const page = pages.get(previousPath) ||
+      (/^\/project-\d+\.html$/.test(previousPath) ? '작품 상세' : null);
+    if (page) {
+      const field = document.createElement('input');
+      field.type = 'hidden';
+      field.name = 'inquiry_from_page';
+      field.value = page;
+      form.append(field);
+    }
+  }
   const sync = () => {
     const age = Date.now() - arrived;
-    const value = stored() || (age >= 0 && age < ttl && current);
+    const value = saved ? stored() : (age >= 0 && age < ttl && current);
     let field = form.querySelector('input[name="advertising_source"]');
     if (!value) { field?.remove(); return; }
     if (!field) {

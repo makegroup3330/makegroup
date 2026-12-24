@@ -50,10 +50,12 @@
   attempt(() => window.history.replaceState(
     { ...window.history.state, makegroupInquiryComplete: true }, '', location.pathname
   ));
-  // At DOMContentLoaded the standard Google queue and deferred pixel loaders
-  // exist. No event is emitted while the visitor is still filling out the form.
-  whenReady(() => {
-    attempt(showComplete);
+  // The inline Google config signals readiness before deferred scripts. Only a
+  // verified receipt reaches this listener. Keep the DOM-ready fallback for
+  // cached pages and blocked tags; both paths share the one-shot guard.
+  let queued = false;
+  const queueGoogle = () => {
+    if (queued) return;
     attempt(() => {
       const gtag = typeof window.gtag === 'function' ? window.gtag.bind(window)
         : function () { (window.dataLayer = window.dataLayer || []).push(arguments); };
@@ -61,7 +63,13 @@
         send_to: 'AW-828540777/WuxBCMHz360ZEOmOiosD',
         transaction_id: pending.id
       });
+      queued = true;
     });
+  };
+  window.addEventListener('makegroup:google-ready', queueGoogle, { once: true });
+  whenReady(() => {
+    attempt(showComplete);
+    queueGoogle();
     attempt(() => {
       if (typeof window.fbq === 'function') window.fbq('track', 'Lead');
     });
