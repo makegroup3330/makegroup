@@ -32,7 +32,7 @@
       script.async = true;
       script.charset = 'UTF-8';
       script.referrerPolicy = 'strict-origin';
-      script.src = 'https://t1.daumcdn.net/kas/static/kp.js';
+      script.src = 'https://t1.kakaocdn.net/kas/static/kp.js';
       script.onerror = () => resolve(null);
       script.onload = () => {
         try {
