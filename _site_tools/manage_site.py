@@ -84,10 +84,18 @@ def build(destination):
     text=text.replace(MEASUREMENT_SCRIPT_OLD,MEASUREMENT_SCRIPT_NEW)
     # Keep attribution on the entry page even when the form is opened later.
     if p.name!='inquiry-complete.html':
-     script='assets/ad-inquiry-source.js?v=20261218-quote'
-     text=text.replace('assets/ad-inquiry-source.js?v=20261201',script)
+     script='assets/ad-inquiry-source.js?v=20261225-source'
+     text=re.sub(r'assets/ad-inquiry-source\.js(?:\?v=[\w.-]+)?',script,text)
      if 'assets/ad-inquiry-source.js' not in text:
       text=text.replace('</head>',f'<script defer src="{script}"></script>\n</head>',1)
+    else:
+     # Clear the receipt first. Then queue the verified conversion immediately
+     # after Google config, without waiting for the CSS or other pixel loaders.
+     receipt='<script src="assets/inquiry-conversion.js?v=20261225-ready"></script>'
+     text=re.sub(r'<script src="assets/inquiry-conversion\.js(?:\?v=[\w.-]+)?"></script>',receipt,text)
+     assert text.count(receipt)==1 and GOOGLE_TAG_MARKER not in text
+     tag=GOOGLE_TAG_SNIPPET.removesuffix('</script>')+'  window.dispatchEvent(new Event("makegroup:google-ready"));\n</script>'
+     text=text.replace(receipt,receipt+'\n'+tag,1)
     if GOOGLE_TAG_MARKER not in text:
      assert '</head>' in text, f'Missing </head> in {p.name}'
      text=text.replace('</head>',GOOGLE_TAG_SNIPPET+'\n</head>',1)

@@ -277,16 +277,22 @@ test('production build installs exactly one standard Google tag and excludes pre
       const html = fs.readFileSync(path.join(build, name), 'utf8');
       assert.equal((html.match(/googletagmanager\.com\/gtag\/js\?id=AW-828540777/g) ?? []).length, 1, name);
       assert.equal((html.match(/gtag\('config', 'AW-828540777'\)/g) ?? []).length, 1, name);
-      assert.equal((html.match(/assets\/ad-inquiry-source\.js\?v=20261218-quote/g) ?? []).length, 1, name);
+      assert.equal((html.match(/assets\/ad-inquiry-source\.js\?v=20261225-source/g) ?? []).length, 1, name);
       assert.match(html, /assets\/ads-measurement\.js\?v=20261222-kakao/);
+      assert.doesNotMatch(html, /makegroup:google-ready/);
       assert.doesNotMatch(html, /assets\/ads-measurement\.js\?v=20261127-naver/);
     }
     const receipt = fs.readFileSync(path.join(build, 'inquiry-complete.html'), 'utf8');
     assert.ok(receipt.indexOf('assets/inquiry-conversion.js') > 0);
     assert.ok(receipt.indexOf('assets/inquiry-conversion.js') < receipt.indexOf('googletagmanager.com'));
-    assert.match(receipt, /<script src="assets\/inquiry-conversion\.js\?v=20261223-return"/);
+    assert.match(receipt, /<script src="assets\/inquiry-conversion\.js\?v=20261225-ready"/);
     assert.match(fs.readFileSync(path.join(build, 'contact.html'), 'utf8'), /contact-form\.js\?v=20261223-return/);
     assert.equal((receipt.match(/googletagmanager\.com\/gtag\/js\?id=AW-828540777/g) ?? []).length, 1);
+    const signal = receipt.indexOf('window.dispatchEvent(new Event("makegroup:google-ready"))');
+    assert.ok(signal > receipt.indexOf("gtag('config', 'AW-828540777')"));
+    assert.ok(signal < receipt.indexOf('rel="stylesheet"'));
+    assert.equal(receipt.split('makegroup:google-ready').length,2);
+    assert.doesNotMatch(receipt, /ad-inquiry-source/);
     assert.match(receipt, /assets\/ads-measurement\.js\?v=20261222-kakao/);
     const error = fs.readFileSync(path.join(build, '404.html'), 'utf8');
     assert.doesNotMatch(error, /googletagmanager\.com\/gtag\/js\?id=AW-828540777/);
@@ -357,24 +363,26 @@ for (const mode of ['missing', 'empty', 'duplicated', 'mixed', 'wrong', 'other-t
 
 function journey() {
   const storage = new Map();
-  function open(pathname, search = '', denied = false, hostname = 'makegroup.co.kr') {
+  function open(pathname, search = '', denied = false, hostname = 'makegroup.co.kr', referrer = '') {
     const link = { href: 'contact.html#inquiry' };
     const listeners = {};
     const form = {
       querySelector: () => form.field,
-      append(field) { form.field = field; field.remove = () => { delete form.field; }; },
+      append(field) {
+        if (field.name === 'inquiry_from_page') { form.previous = field; return; }
+        form.field = field; field.remove = () => { delete form.field; }; },
       addEventListener(name, cb) { listeners[name] = cb; }
     };
-    const window = { location: { pathname, search, hostname },
+    const window = { location: { pathname, search, hostname, origin: 'https://'+hostname },
       sessionStorage: {
         getItem: name => { if (denied) throw Error(); return storage.get(name); },
         removeItem: name => storage.delete(name),
         setItem(name, data) { if (denied) throw Error(); storage.set(name, data); }
       }, addEventListener(name, cb) { listeners[name] = cb; }
     };
-    const document = { querySelector: () => pathname === '/contact.html' ? form : null,
+    const document = { referrer, querySelector: () => pathname === '/contact.html' ? form : null,
       querySelectorAll: () => [link], createElement: () => ({}) };
-    vm.runInNewContext(source('ad-inquiry-source.js'), { window, document, URLSearchParams, Date });
+    vm.runInNewContext(source('ad-inquiry-source.js'), { window, document, URL, URLSearchParams, Date });
     return { link, form, listeners };
   }
   return { storage, open };
@@ -541,4 +549,142 @@ test('Kakao script failure leaves existing conversion handlers independent', asy
   await drainKakao();
   assert.deepEqual(calls, []); assert.equal(b.conversions().length, 1);
   assert.equal(b.fields.title.textContent,'문의 전송을 완료했습니다.');
+});
+
+for (const [channel,query] of [
+  ['naver','n_media=27758&n_ad=nad-a001-01-0000000&n_ad_group=grp-a001-01-0000000&n_keyword_id=nkw-a001-01-0000000'],
+  ['naver','n_ad_group=grp-a001-02-0000001'],
+  ['naver','n_media=1234'],
+  ['kakao','kclid=opaque-value'],
+  ['kakao','k_click_id=opaque-value'],
+  ['kakao','k_campaign=321&k_media=PREMIUM_LINK_SEARCH'],
+  ['kakao','utm_source=kakao&utm_medium=keyword&utm_campaign=PREMIUM_LINK&k_campaign=321&kclid=opaque-value'],
+  ['google','utm_source=google&utm_medium=cpc&gclid=opaque-value'],
+  ['google','gbraid=opaque-value']
+]) {
+  test('paid search to portfolio to inquiry: '+channel+' '+query.split('=')[0], () => {
+    const b = journey();
+    const tags = 'utm_source='+channel+'&utm_medium=cpc';
+    const entry = b.open('/','?'+query+'&n_query=private&k_keyword=private&utm_term=private');
+    assert.doesNotMatch(entry.link.href, /opaque|private|grp-|nad-|nkw-/);
+    b.open('/projects.html');
+    b.open('/project-28.html');
+    const next = b.open('/contact.html');
+    next.listeners.pageshow(); next.listeners.submit();
+    assert.equal(next.form.field.value,tags);
+    assert.equal(next.form.field.name,'advertising_source');
+    assert.doesNotMatch([...b.storage.values()].join(),/opaque|private|grp-|nad-|nkw-/);
+  });
+}
+
+test('conflicting, repeated, expired and incomplete ad markers cannot reuse a previous visit', () => {
+  for (const query of ['n_media=1&kclid=x','n_media=1&gclid=x','kclid=x&kclid=y',
+    'n_media=1&n_media=2','n_media=unknown','n_query=private','k_query=private','kclid=',
+    'utm_source=kakao&utm_medium=keyword&utm_campaign=anything','utm_source=naver&utm_medium=cpc&fbclid=x',
+    'utm_source=google&utm_medium=cpc&kclid=x','gclid=','k_campaign=123']) {
+    const b = journey();
+    const old = b.open('/contact.html',fbQuery);
+    b.open('/','?'+query);
+    old.listeners.pageshow(); old.listeners.submit();
+    assert.equal(old.form.field,undefined,query);
+    assert.equal(b.open('/contact.html').form.field,undefined,query);
+  }
+});
+
+test('later paid entry replaces stale form attribution, external untagged entry clears it', () => {
+  const b = journey();
+  const prior = b.open('/contact.html','?n_media=1');
+  b.open('/','?kclid=opaque');
+  prior.listeners.pageshow();
+  assert.equal(prior.form.field.value,'utm_source=kakao&utm_medium=cpc');
+  b.open('/','',false,'makegroup.co.kr','https://example.com/?n_media=123');
+  prior.listeners.submit();
+  assert.equal(prior.form.field,undefined);
+});
+
+test('blocked storage preserves only safe labels, only for internal portfolio and inquiry links', () => {
+  const links = ['projects.html','project-28.html','contact.html#inquiry','/architecture.html',
+    'https://example.com/contact.html#inquiry','tel:123','mailto:a@example.com',
+    'payment.html','inquiry-complete.html','/preview/contact.html','contact.html?x=1',
+    '//example.com','javascript:void(0)','#studio'].map(href=>({href,original:href,getAttribute(){return this.href;}}));
+  const document = {querySelector:()=>null,querySelectorAll:()=>links,addEventListener(type, fn){this[type]=fn;}};
+  const window = {location:{hostname:'makegroup.co.kr',pathname:'/',search:'?n_media=1&n_query=private'},
+    get sessionStorage(){throw Error('denied');}};
+  vm.runInNewContext(source('ad-inquiry-source.js'), {window, document, URLSearchParams, Date});
+  const tags='utm_source=naver&utm_medium=cpc';
+  assert.equal(links[0].href,'projects.html?'+tags);
+  assert.equal(links[1].href,'project-28.html?'+tags);
+  assert.equal(links[2].href,'contact.html?'+tags+'#inquiry');
+  assert.equal(links[3].href,'/architecture.html?'+tags);
+  for(const link of links.slice(4)) assert.equal(link.href,link.original);
+  links[0].href='projects.html';
+  document.click({target:{closest:()=>links[0]}});
+  assert.equal(links[0].href,'projects.html?'+tags);
+  const b=journey();
+  const detail=b.open('/project-28.html','?'+tags,true);
+  const next=new URL(detail.link.href,'https://makegroup.co.kr');
+  assert.equal(b.open(next.pathname,next.search,true).form.field.value,tags);
+  assert.equal(b.storage.size,0);
+});
+
+test('previous page category is separate from paid source, with no raw URLs or external referrers', () => {
+  for(const [referrer,category] of [
+    ['https://makegroup.co.kr/?gclid=opaque','메인'],
+    ['https://makegroup.co.kr/project-28.html?utm_term=private','작품 상세'],
+    ['https://makegroup.co.kr/projects.html','프로젝트 목록'],
+    ['https://makegroup.co.kr/architecture.html','갤러리'],
+    ['https://makegroup.co.kr/guidelines.html','제작 안내'],
+    ['https://example.com/projects.html',undefined],
+    ['https://makegroup.co.kr.example.com/projects.html',undefined],
+    ['https://makegroup.co.kr/payment.html',undefined],
+    ['https://makegroup.co.kr/preview/contact.html',undefined],
+    ['',undefined]
+  ]) {
+    const b=journey(); b.open('/','?n_media=123');
+    const {form,listeners}=b.open('/contact.html','',false,'makegroup.co.kr',referrer);
+    listeners.pageshow(); listeners.submit();
+    assert.equal(form.previous?.value,category);
+    if(category) assert.equal(form.previous.type,'hidden');
+    if (!referrer || referrer.startsWith('https://makegroup.co.kr/'))
+      assert.equal(form.field.value,'utm_source=naver&utm_medium=cpc');
+    else assert.equal(form.field,undefined);
+    assert.doesNotMatch(JSON.stringify(form),/opaque|private|https:|n_media/);
+  }
+});
+
+test('verified Google receipt queues at tag configuration and cannot double count at DOM ready', () => {
+  const b=browser(); b.run('contact-form.js'); b.submit();
+  const id=JSON.parse(b.store.get(key)).id;
+  b.returnFromProvider(()=>{
+    assert.equal(b.window.location.search,'');
+    assert.equal(b.store.has(key),false);
+    b.listeners['makegroup:google-ready']();
+    assert.equal(b.conversions().length,1);
+    assert.equal(b.conversions()[0][2].transaction_id,id);
+    assert.equal(b.conversions()[0][2].send_to,destination);
+    b.listeners['makegroup:google-ready']();
+  });
+  b.run('inquiry-conversion.js');
+  assert.equal(b.conversions().length,1);
+});
+
+test('direct visits and invalid return tokens cannot arm the early Google event', () => {
+  for(const search of ['','?receipt=bad','?receipt=1&receipt=2']) {
+    const b=browser({pathname:'/inquiry-complete.html'});
+    b.window.location.search=search;
+    b.run('inquiry-conversion.js');
+    assert.equal(b.listeners['makegroup:google-ready'],undefined);
+    assert.equal(b.conversions().length,0);
+  }
+});
+
+test('Google fallback can recover from a failed early queue', () => {
+  const b=browser(); b.run('contact-form.js'); b.submit();
+  b.returnFromProvider(()=>{
+    const original=b.window.gtag;
+    b.window.gtag=()=>{throw Error('blocked')};
+    b.listeners['makegroup:google-ready']();
+    b.window.gtag=original;
+  });
+  assert.equal(b.conversions().length,1);
 });
