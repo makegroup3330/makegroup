@@ -24,16 +24,16 @@
   });
 
   // Keep campaign landings and conversion pages on the original immediate path.
-  // On plain mobile home visits, queue only external script insertion.
+  // On plain home visits, queue only external script insertion.
   const stagger = ['/', '/index.html'].includes(location.pathname) &&
-    !location.search && window.AbortController && window.matchMedia?.('(max-width: 700px)').matches;
+    !location.search && window.AbortController;
   const pending = [];
   function schedulePixel(script, insert, priority) {
     if (!stagger || document.hidden) return insert();
     pending.push({ script, insert, priority });
   }
 
-  // On mobile, wait for the Google loader, then allow only one new
+  // On the home page, wait for the Google loader, then allow only one new
   // network/parse task per idle slot. Slow or blocked tags cannot stall the queue.
   function drainPixels() {
     if (!pending.length) return;

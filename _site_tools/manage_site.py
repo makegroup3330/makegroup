@@ -9,7 +9,7 @@ CONTROL=ROOT/'_site_tools'
 BASE='https://makegroup.co.kr/'
 GOOGLE_TAG_MARKER='<!-- Google tag (gtag.js) AW-828540777 -->'
 MEASUREMENT_SCRIPT_OLD='assets/ads-measurement.js?v=20261127-naver'
-MEASUREMENT_SCRIPT_NEW='assets/ads-measurement.js?v=20261225-kakaocdn'
+MEASUREMENT_SCRIPT_NEW='assets/ads-measurement.js?v=20261226-home-idle'
 GOOGLE_TAG_SNIPPET=GOOGLE_TAG_MARKER+"""\n<script async src="https://www.googletagmanager.com/gtag/js?id=AW-828540777"></script>
 <script>
   window.dataLayer = window.dataLayer || [];
@@ -113,7 +113,7 @@ def optimize_home(text):
  if tag in text and 'class="agency-home"' in text:
   text=text.replace(tag,"""<script>
 (() => {
-  const mobile = matchMedia('(max-width: 700px)').matches;
+  const directHome = !location.search && ['/', '/index.html'].includes(location.pathname);
   let started = false;
   function start() {
     if (started) return;
@@ -123,8 +123,8 @@ def optimize_home(text):
     script.src = 'https://www.googletagmanager.com/gtag/js?id=AW-828540777';
     document.head.appendChild(script);
   }
-  if (!mobile) return start();
-  for (const event of ['pointerdown', 'keydown', 'pagehide']) {
+  if (!directHome) return start();
+  for (const event of ['pointerdown', 'keydown', 'click', 'pagehide']) {
     window.addEventListener(event, start, {once:true, capture:true});
   }
   document.addEventListener('visibilitychange', () => {
@@ -137,7 +137,10 @@ def optimize_home(text):
       else setTimeout(start, 50);
     }
     if (!hero || hero.complete) schedule();
-    else hero.addEventListener('load', schedule, {once:true});
+    else {
+      hero.addEventListener('load', schedule, {once:true});
+      hero.addEventListener('error', schedule, {once:true});
+    }
   }, {once:true});
   setTimeout(start, 2500);
 })();
