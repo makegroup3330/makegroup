@@ -34,3 +34,11 @@ body.agency-home,body.agency-inner{
 .project-body.wrap>h2:not(.article-copy){font-weight:650;color:#18242b}
 .project-body.wrap>h2.project-step{border-top:1px solid #ced7db;margin:48px auto 20px;padding-top:20px;font-size:clamp(20px,1.6vw,24px);line-height:1.45}
 @media(max-width:700px){.project-body.wrap>h2.project-step{margin-top:34px;padding-top:16px}}
+
+.project-body .mg-contact{margin:56px auto 48px;border-top:2px solid #233437;padding:30px 0 0;color:#364447;font-size:17px;line-height:1.8;word-break:keep-all;overflow-wrap:anywhere}
+.mg-contact h2{font-size:24px;line-height:1.4;color:#18242b;font-weight:650;letter-spacing:-.03em;margin:0 0 18px}
+.mg-contact p{font:inherit;color:inherit;margin:6px 0}
+.mg-contact address{display:flex;flex-wrap:wrap;gap:0 40px;margin-top:20px;border-top:1px solid #dae1e2;padding-top:12px;font-style:normal}
+.mg-contact address a{display:flex;align-items:center;gap:14px;min-height:46px;font-size:18px;font-weight:600;color:#18242b;text-decoration:underline;text-underline-offset:4px}
+.mg-contact address span{font-size:15px;font-weight:500;color:#526063;min-width:3em}
+@media(max-width:700px){.project-body .mg-contact{margin:36px auto;padding-top:22px;font-size:16px}.mg-contact h2{font-size:21px}.mg-contact address{flex-direction:column}.mg-contact address a{font-size:16px;gap:8px}}
