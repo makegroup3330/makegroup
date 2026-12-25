@@ -72,6 +72,59 @@ def validate():
     if not (directory/unquote(urlsplit(url).path)).exists():errors.append(str(p)+': missing '+url)
  assert not errors,'\n'.join(errors[:20])
  print(json.dumps({'checkedPages':count,'active':(CONTROL/'active-site.txt').read_text().strip(),'errors':errors}))
+def optimize_home(text):
+ # Reuse the exact mobile AVIF candidates so the browser shares the request.
+ photo=re.search(r'<picture class="hero-picture">\s*<source ([^>]+)>',text)
+ if photo and 'image/avif' in photo[1]:
+  candidates=re.search(r'srcset="([^"]+)"',photo[1])
+  if candidates:
+   preload=f'<link rel="preload" as="image" type="image/avif" media="(max-width: 700px)" imagesrcset="{candidates[1]}" imagesizes="100vw" fetchpriority="high"/>'
+   text=text.replace('<link href="assets/modern.css"',preload+'\n<link href="assets/modern.css"',1)
+ text=text.replace('</head>',"""<style>
+.agency-home .footer .footer-top p,.agency-home .footer .footer-bottom {color:#50595b}
+.agency-home .footer-bottom a {display:inline-flex;align-items:center;min-height:32px}
+@media(max-width:700px){
+ .agency-home .footer-bottom a {min-height:44px}
+
+}
+</style></head>""",1)
+ # Queue Google config immediately. Keep the local phone listener and
+ # attribution script intact. Schedule the external Google library separately.
+ tag='<script async src="https://www.googletagmanager.com/gtag/js?id=AW-828540777"></script>'
+ if tag in text and 'class="agency-home"' in text:
+  text=text.replace(tag,"""<script>
+(() => {
+  const mobile = matchMedia('(max-width: 700px)').matches;
+  let started = false;
+  function start() {
+    if (started) return;
+    started = true;
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = 'https://www.googletagmanager.com/gtag/js?id=AW-828540777';
+    document.head.appendChild(script);
+  }
+  if (!mobile) return start();
+  for (const event of ['pointerdown', 'keydown', 'pagehide']) {
+    window.addEventListener(event, start, {once:true, capture:true});
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) start();
+  });
+  document.addEventListener('DOMContentLoaded', () => {
+    const hero = document.querySelector('.hero-art');
+    function schedule() {
+      if (window.requestIdleCallback) window.requestIdleCallback(start, {timeout:600});
+      else setTimeout(start, 50);
+    }
+    if (!hero || hero.complete) schedule();
+    else hero.addEventListener('load', schedule, {once:true});
+  }, {once:true});
+  setTimeout(start, 2500);
+})();
+</script>""",1)
+ return text
+
 def build(destination):
  target=Path(destination).resolve()
  assert target.parent==ROOT and target.name=='_site_build','Build destination must be checkout/_site_build'
@@ -99,6 +152,7 @@ def build(destination):
     if GOOGLE_TAG_MARKER not in text:
      assert '</head>' in text, f'Missing </head> in {p.name}'
      text=text.replace('</head>',GOOGLE_TAG_SNIPPET+'\n</head>',1)
+    if p.name=="index.html":text=optimize_home(text)
     (target/p.name).write_text(text,encoding='utf-8')
    else:shutil.copy2(p,target/p.name)
  for name in ['assets','preview']:shutil.copytree(ROOT/name,target/name)
