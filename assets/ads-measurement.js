@@ -23,6 +23,49 @@
     });
   });
 
+  // Keep campaign landings and conversion pages on the original immediate path.
+  // On plain mobile home visits, queue only external script insertion.
+  const stagger = ['/', '/index.html'].includes(location.pathname) &&
+    !location.search && window.matchMedia?.('(max-width: 700px)').matches;
+  const pending = new Set();
+  let urgent = false;
+  if (stagger) {
+    const flush = () => {
+      urgent = true;
+      for (const run of pending) run();
+    };
+    for (const type of ['pointerdown', 'keydown', 'click', 'pagehide']) {
+      window.addEventListener(type, flush, { once: true, capture: true });
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) flush();
+    });
+  }
+  function schedulePixel(insert, delay) {
+    if (!stagger || urgent || document.hidden) return insert();
+    const run = () => {
+      if (!pending.delete(run)) return;
+      clearTimeout(deadline);
+      insert();
+    };
+    pending.add(run);
+    const deadline = setTimeout(run, delay + 3000);
+    const afterHero = () => {
+      if (!pending.has(run)) return;
+      setTimeout(() => {
+        if (!pending.has(run)) return;
+        if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 600 });
+        else run();
+      }, delay);
+    };
+    const hero = document.querySelector('.hero-art');
+    if (!hero || hero.complete) afterHero();
+    else {
+      hero.addEventListener('load', afterHero, { once: true });
+      hero.addEventListener('error', afterHero, { once: true });
+    }
+  }
+
   // Never send form fields or a receipt identifier to Kakao.
   // Load independently of the other providers and resolve even if blocked.
   if (window.location.pathname !== '/payment.html' &&
@@ -54,14 +97,14 @@
           ['loading', 'interactive'].includes(document.readyState)) {
         document.addEventListener('DOMContentLoaded', start, { once: true });
       } else {
-        start();
+        schedulePixel(start, 750);
       }
     }).catch(() => null);
   }
 
   // Meta Pixel for MAKE GROUP website traffic. Keep this limited to PageView;
   // inquiry completion is emitted only by the verified return flow below.
-  !function(f,b,e,v,n,t,s) {
+  !function(f,b,e,v,n,t) {
     if (f.fbq) return;
     n = f.fbq = function() {
       n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments);
@@ -74,8 +117,7 @@
     t = b.createElement(e);
     t.async = true;
     t.src = v;
-    s = b.getElementsByTagName(e)[0];
-    s.parentNode.insertBefore(t, s);
+    schedulePixel(() => document.head.appendChild(t), 1250);
   }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
   window.fbq('init', '1135579362790246');
   window.fbq('track', 'PageView');
@@ -100,6 +142,6 @@
       }
     };
     naverTag.onerror = () => resolve(false);
-    document.head.appendChild(naverTag);
+    schedulePixel(() => document.head.appendChild(naverTag), 300);
   });
 })();
