@@ -5,6 +5,9 @@ document.querySelectorAll('[data-slide]').forEach(button=>button.addEventListene
 ;(() => {
  const body = document.querySelector('.project-body.wrap');
  if (!body) return;
+ body.querySelectorAll(':scope > h2').forEach(heading => {
+   if (heading.textContent.trim().length > 40 && heading.textContent.trim().endsWith('다.')) heading.classList.add('article-copy');
+ });
  const sets = {
   21:[[6,7]],25:[[2,3]],29:[[2,3]],30:[[2,3]],31:[[2,4],[5,6]],
   36:[[2,3],[4,5],[6,8]],37:[[1,2],[3,6],[7,10],[11,14],[15,18],[19,21]],

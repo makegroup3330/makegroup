@@ -8,13 +8,23 @@ body{background:#fff;color:#17191a}h1,h2,h3{font-weight:400;letter-spacing:-.045
 .project-body .process-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:32px 0}
 .process-grid>div{min-width:0}
 .project-body .process-grid figure{margin:0}
-.project-body .process-grid img{width:100%;height:auto;cursor:zoom-in}
+.project-body .process-grid img{width:100%;height:auto;cursor:pointer}
 .process-grid p{font-size:14px;line-height:1.65}
 .process-grid figcaption{overflow-wrap:anywhere}
 .process-view{padding:0;border:none;background:transparent;max-width:96vw;max-height:96dvh}
 .process-view::backdrop{background:#000d}
-.process-view img{display:block;width:auto;height:auto;max-width:94vw;max-height:90dvh;cursor:zoom-out}
+.process-view img{display:block;width:auto;height:auto;max-width:94vw;max-height:90dvh;cursor:pointer}
 .process-view button{position:absolute;right:6px;top:6px;border:none;border-radius:50%;background:#111d;color:white;width:44px;height:44px;font-size:26px;cursor:pointer}
 html:has(.process-view[open]){overflow:hidden}
 @media(min-width:761px){.process-grid:has(>div:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.project-body .process-grid{gap:12px 8px}}
+
+main:has(>.project-body)>.wrap:is(.breadcrumbs,.page-intro){max-width:760px}
+main:has(>.project-body)>.page-intro{padding-block:32px 36px}
+.page-intro:has(+.project-body)>h1{font-size:clamp(28px,3.2vw,42px);line-height:1.32;letter-spacing:-.04em;margin:14px 0 18px;word-break:keep-all;overflow-wrap:anywhere}
+.page-intro:has(+.project-body)>.intro-copy,.project-body.wrap>p,.project-body.wrap>h2.article-copy{font-size:clamp(16px,1.25vw,17px);line-height:1.85;font-weight:400;letter-spacing:-.015em;color:#465153;word-break:keep-all;overflow-wrap:anywhere;margin-block:16px}
+.page-intro:has(+.project-body)>.intro-copy{max-width:760px;margin:0}
+.project-body.wrap>h2{font-size:clamp(21px,1.9vw,24px);line-height:1.5;letter-spacing:-.03em;margin-block:36px 14px;word-break:keep-all;overflow-wrap:anywhere}
+.project-body.wrap>:first-child{margin-top:0}
+.project-body.wrap figcaption{font-size:13px;line-height:1.55;color:#596466}
+@media(max-width:700px){main:has(>.project-body)>.page-intro{padding-block:22px 26px}}
