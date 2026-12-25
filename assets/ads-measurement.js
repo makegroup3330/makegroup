@@ -26,44 +26,77 @@
   // Keep campaign landings and conversion pages on the original immediate path.
   // On plain mobile home visits, queue only external script insertion.
   const stagger = ['/', '/index.html'].includes(location.pathname) &&
-    !location.search && window.matchMedia?.('(max-width: 700px)').matches;
-  const pending = new Set();
-  let urgent = false;
-  if (stagger) {
-    const flush = () => {
-      urgent = true;
-      for (const run of pending) run();
-    };
-    for (const type of ['pointerdown', 'keydown', 'click', 'pagehide']) {
-      window.addEventListener(type, flush, { once: true, capture: true });
+    !location.search && window.AbortController && window.matchMedia?.('(max-width: 700px)').matches;
+  const pending = [];
+  function schedulePixel(script, insert, priority) {
+    if (!stagger || document.hidden) return insert();
+    pending.push({ script, insert, priority });
+  }
+
+  // On mobile, wait for the Google loader, then allow only one new
+  // network/parse task per idle slot. Slow or blocked tags cannot stall the queue.
+  function drainPixels() {
+    if (!pending.length) return;
+    pending.sort((a, b) => a.priority - b.priority);
+    let active = false;
+    let done = false;
+    const listeners = new AbortController();
+    const options = { capture: true, signal: listeners.signal };
+    const deadline = setTimeout(flush, 4250);
+    function finish() {
+      done = true;
+      clearTimeout(deadline);
+      listeners.abort();
     }
+    function flush() {
+      finish();
+      for (const { insert } of pending.splice(0)) insert();
+    }
+    function next() {
+      if (done) return;
+      const { script, insert } = pending.shift();
+      if (!pending.length) finish();
+      else {
+        let advanced = false;
+        const advance = () => {
+          if (advanced || done) return;
+          advanced = true;
+          clearTimeout(timer);
+          setTimeout(idle, 120);
+        };
+        const timer = setTimeout(advance, 1000);
+        script.addEventListener('load', advance, options);
+        script.addEventListener('error', advance, options);
+      }
+      insert();
+    }
+    function idle() {
+      if (done) return;
+      if (window.requestIdleCallback) window.requestIdleCallback(next, { timeout: 350 });
+      else setTimeout(next, 50);
+    }
+    function begin() {
+      if (active || done) return;
+      active = true;
+      idle();
+    }
+    function googleSettled(event) {
+      if (event.target?.src?.startsWith('https://www.googletagmanager.com/gtag/js')) begin();
+    }
+    document.addEventListener('load', googleSettled, options);
+    document.addEventListener('error', googleSettled, options);
+    setTimeout(begin, 1800);
+
+    // Don't burst-load every pixel on a swipe, menu toggle or slide change.
+    for (const type of ['pointerdown', 'click']) {
+      document.addEventListener(type, event => {
+        if (event.target?.closest?.('a[href]:not([href^="#"])')) flush();
+      }, options);
+    }
+    window.addEventListener('pagehide', flush, options);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) flush();
-    });
-  }
-  function schedulePixel(insert, delay) {
-    if (!stagger || urgent || document.hidden) return insert();
-    const run = () => {
-      if (!pending.delete(run)) return;
-      clearTimeout(deadline);
-      insert();
-    };
-    pending.add(run);
-    const deadline = setTimeout(run, delay + 3000);
-    const afterHero = () => {
-      if (!pending.has(run)) return;
-      setTimeout(() => {
-        if (!pending.has(run)) return;
-        if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 600 });
-        else run();
-      }, delay);
-    };
-    const hero = document.querySelector('.hero-art');
-    if (!hero || hero.complete) afterHero();
-    else {
-      hero.addEventListener('load', afterHero, { once: true });
-      hero.addEventListener('error', afterHero, { once: true });
-    }
+    }, options);
   }
 
   // Never send form fields or a receipt identifier to Kakao.
@@ -97,7 +130,7 @@
           ['loading', 'interactive'].includes(document.readyState)) {
         document.addEventListener('DOMContentLoaded', start, { once: true });
       } else {
-        schedulePixel(start, 750);
+        schedulePixel(script, start, 2);
       }
     }).catch(() => null);
   }
@@ -117,7 +150,7 @@
     t = b.createElement(e);
     t.async = true;
     t.src = v;
-    schedulePixel(() => document.head.appendChild(t), 1250);
+    schedulePixel(t, () => document.head.appendChild(t), 3);
   }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
   window.fbq('init', '1135579362790246');
   window.fbq('track', 'PageView');
@@ -142,6 +175,7 @@
       }
     };
     naverTag.onerror = () => resolve(false);
-    schedulePixel(() => document.head.appendChild(naverTag), 300);
+    schedulePixel(naverTag, () => document.head.appendChild(naverTag), 1);
   });
+  drainPixels();
 })();
