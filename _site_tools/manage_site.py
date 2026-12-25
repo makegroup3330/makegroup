@@ -88,6 +88,25 @@ def optimize_home(text):
 
 }
 </style></head>""",1)
+ # On narrow phones avoid jumping straight from a 640px thumbnail to
+ # 1600px. Retain all candidates for high-density screens and larger views.
+ text=text.replace('sizes="(max-width: 700px) 100vw, 65vw"',
+                   'sizes="(max-width: 440px) min(100vw, 320px), (max-width: 700px) 100vw, 65vw"')
+ # Keep the preload and picture selection identical, including on slide changes.
+ mobile_sizes='(max-width: 440px) min(100vw, 360px), 100vw'
+ text=text.replace('media="(max-width: 700px)" sizes="100vw"',
+                   f'media="(max-width: 700px)" sizes="{mobile_sizes}"')
+ text=text.replace('imagesizes="100vw"',f'imagesizes="{mobile_sizes}"')
+
+ # Embed the four small render-blocking stylesheets in cascade order.
+ # If new relative dependencies appear, retain the external stylesheet.
+ def embed_css(match):
+  css=(ROOT/'assets'/match[1]).read_text(encoding='utf-8')
+  css=css.replace("url('studio-atmosphere.svg')","url('assets/studio-atmosphere.svg')")
+  rest=css.replace("url('assets/studio-atmosphere.svg')",'')
+  if re.search(r'url\s*\(|@import|</style',rest,re.I):return match[0]
+  return '<style>'+css+'</style>'
+ text=re.sub(r'<link href="assets/((?:modern|agency|refinements|hero-media)\.css)(?:\?[^"]*)?" rel="stylesheet"\s*/?>',embed_css,text)
  # Queue Google config immediately. Keep the local phone listener and
  # attribution script intact. Schedule the external Google library separately.
  tag='<script async src="https://www.googletagmanager.com/gtag/js?id=AW-828540777"></script>'
