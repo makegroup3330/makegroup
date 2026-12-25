@@ -4,7 +4,7 @@ body.agency-home,body.agency-inner{
   background-image:url('studio-atmosphere.svg');
   background-position:center 40px;
   background-size:1600px 1800px;
-  background-repeat:repeat-y;
+  background-repeat:no-repeat;
 }
 .agency-home .header,.agency-inner .header{background:rgba(255,255,255,.88)}
 .filter-count{margin-left:6px;font-size:10px;font-variant-numeric:tabular-nums;opacity:.65}
@@ -30,3 +30,7 @@ body.agency-home,body.agency-inner{
   .location-caption address{font-size:14px}
   .about-grid>div:last-child{padding-top:0}
 }
+
+.project-body.wrap>h2:not(.article-copy){font-weight:650;color:#18242b}
+.project-body.wrap>h2.project-step{border-top:1px solid #ced7db;margin:48px auto 20px;padding-top:20px;font-size:clamp(20px,1.6vw,24px);line-height:1.45}
+@media(max-width:700px){.project-body.wrap>h2.project-step{margin-top:34px;padding-top:16px}}
