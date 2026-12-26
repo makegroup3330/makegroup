@@ -214,6 +214,19 @@ location.replace(next.href);
 <meta http-equiv="refresh" content="0;url={dest}">
 </head><body><a href="{dest}">메이크그룹 새 페이지로 이동</a></body></html>""")
 
+def service_navigation(text, filename):
+ menu='<details class="service-menu"><summary>제작 분야</summary><div>'
+ for path,label in [('aerial-view.html','조감도 제작'),('perspective.html','건축 투시도 제작'),('interior.html','실내 투시도 제작')]:
+  current=' aria-current="page"' if path==filename else ''
+  menu+=f'<a href="{path}"{current}>{label}</a>'
+ menu+='</div></details>'
+ nav=re.search(r'<nav[^>]*id="navigation"[^>]*>',text)
+ if not nav:return text
+ text=text[:nav.end()]+menu+text[nav.end():]
+ css=(ROOT/'assets/service-nav.css').read_text(encoding='utf-8')
+ js=(ROOT/'assets/service-nav.js').read_text(encoding='utf-8')
+ return text.replace('</head>',f'<style>{css}</style></head>',1).replace('</body>',f'<script>{js}</script></body>',1)
+
 def build(destination):
  target=Path(destination).resolve()
  assert target.parent==ROOT and target.name=='_site_build','Build destination must be checkout/_site_build'
@@ -242,6 +255,7 @@ def build(destination):
      assert '</head>' in text, f'Missing </head> in {p.name}'
      text=text.replace('</head>',GOOGLE_TAG_SNIPPET+'\n</head>',1)
     if p.name=="index.html":text=optimize_home(text)
+    text=service_navigation(text,p.name)
     (target/p.name).write_text(text,encoding='utf-8')
    else:shutil.copy2(p,target/p.name)
  for name in ['assets','preview']:shutil.copytree(ROOT/name,target/name)
