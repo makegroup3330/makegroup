@@ -147,6 +147,73 @@ def optimize_home(text):
 </script>""",1)
  return text
 
+# Wix sitemap paths matched to archived post metadata (including reused slugs).
+LEGACY_ROUTES={
+  "guide": "guidelines.html",
+  "복제-guidelines": "payment.html",
+  "about": "contact.html#studio",
+  "blog-1": "projects.html",
+  "archtecture": "architecture.html",
+  "post/부천시-역곡동-246-13-일대-근린생활시설-및-공동주택-아파트-신축공사-투시도-제작": "project-44.html",
+  "post/vip동물병원-아이소메트릭-제작": "project-24.html",
+  "post/태안-당암리-태양광-플랜트-조감도-및-레이아웃-디자인-제작": "project-22.html",
+  "post/단위세대-아이소메트릭-제작": "project-23.html",
+  "post/부산광역시-광안동-201-9-생활숙박시설-실내투시도-제작": "project-26.html",
+  "post/관광휴양지-전원주택-및-온천스파-개발-기획용-조감도-제작": "project-25.html",
+  "post/경상북도-경주-토지개발-조감도-및-배치도-제작": "project-27.html",
+  "post/제주도-서귀포시-표선면-세베스트-분양-광고-및-광역도-조감도-제작-1": "project-21.html",
+  "post/인천-제물포-르네상스-광역도-및-조감도-결과물": "project-28.html",
+  "post/에어돔-조감도-제작": "project-30.html",
+  "post/vr-전시관-파노라마-렌더링-제작": "project-33.html",
+  "post/안산-장상-3기-신도시-조감도-제작-및-vr용-모델링-데이터-제작": "project-31.html",
+  "post/영종국제도시-오피스텔-분양-광고-광역도-및-조감도-제작": "project-34.html",
+  "post/경상남도-양산시-유산동-455-공장-조감도-제작": "project-29.html",
+  "post/울산-북구-중산동-지역주택조합아파트-신축공사-조감도-제작": "project-32.html",
+  "post/씨젠-사옥-외부-경관-투시도-제작": "project-37.html",
+  "post/한옥-호텔-조감도-제작": "project-40.html",
+  "post/전라남도-나주시-도모센터-타운하우스-분양광고-조감도-제작": "project-35.html",
+  "post/경기도-광주시-삼동-233-3-일원-개발사업-조감도-및-투시도-제작": "project-41.html",
+  "post/경기도-파주시-동패동-단독주택-단지-개발-조성-사업-이미지-제작": "project-38.html",
+  "post/cj-햇반-생산-신공장-vr-ar-소프트웨어-호환-3d모델링-납품": "project-36.html",
+  "post/부산-광역도-파노라마": "project-39.html",
+  "post/구리갈매-지구-3기-신도시-광역도-제작": "project-46.html",
+  "post/풍력발전소-전체-조감도-및-진입도로-관리도로-종평면도-제작": "project-45.html",
+  "post/온라인-커뮤니티-구축": "project-48.html",
+  "post/해외-항만-개발-조감도-제작-과정-소개": "project-42.html",
+  "post/제주도-타운하우스-조감도-투시도-및-실내투시도-제작": "project-43.html",
+  "post/한산도-교량-제작-방식-제안-비교-드론-조감도-제작": "project-47.html",
+  "post/부산-강동지구-조감도-제작": "project-52.html",
+  "post/공공기관-태양광사업-대상지-조감도-제작": "project-55.html",
+  "post/brea-canyon-business-park-조감도-제작": "project-51.html",
+  "post/수소-충전소-아이소메트릭-일러스트-제작": "project-53.html",
+  "post/제-2공장-투시도-및-조감도-제작": "project-49.html",
+  "post/제주도-서귀포시-표선면-세베스트-분양-광고-및-광역도-조감도-제작": "project-54.html",
+  "post/제주도-서귀포시-표선면-세베스트-분양-광고-및-광역도-조감도-제작-2": "project-50.html",
+  "post/강릉-녹색도시-체험센터-및-강릉-컬링-하키센터-실내-모델링-제작": "project-57.html",
+  "post/잠실-호스텔베네-롯데타워점-투시도-제작": "project-56.html"
+}
+
+def write_legacy_routes(target):
+ for route,destination in LEGACY_ROUTES.items():
+  if not (target/destination.split('#')[0]).is_file():
+   raise FileNotFoundError(destination)
+  folder=target/route
+  folder.mkdir(parents=True,exist_ok=True)
+  dest=BASE+destination
+  with (folder/'index.html').open('x',encoding='utf-8') as page:
+   page.write(f"""<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>메이크그룹 | 페이지 이동</title>
+<link rel="canonical" href="{dest}">
+<script>
+const next = new URL("{dest}");
+next.search = location.search;
+if (!next.hash) next.hash = location.hash;
+location.replace(next.href);
+</script>
+<meta http-equiv="refresh" content="0;url={dest}">
+</head><body><a href="{dest}">메이크그룹 새 페이지로 이동</a></body></html>""")
+
 def build(destination):
  target=Path(destination).resolve()
  assert target.parent==ROOT and target.name=='_site_build','Build destination must be checkout/_site_build'
@@ -178,6 +245,7 @@ def build(destination):
     (target/p.name).write_text(text,encoding='utf-8')
    else:shutil.copy2(p,target/p.name)
  for name in ['assets','preview']:shutil.copytree(ROOT/name,target/name)
+ write_legacy_routes(target)
  print('Pages artifact ready: '+str(target))
 if __name__=='__main__':
  parser=argparse.ArgumentParser();parser.add_argument('--mode',choices=['keep','apply_design','restore_original'],default='keep');parser.add_argument('--build');args=parser.parse_args()
