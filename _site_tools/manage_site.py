@@ -227,6 +227,32 @@ def service_navigation(text, filename):
  js=(ROOT/'assets/service-nav.js').read_text(encoding='utf-8')
  return text.replace('</head>',f'<style>{css}</style></head>',1).replace('</body>',f'<script>{js}</script></body>',1)
 
+def project_links(text, filename):
+ match=re.fullmatch(r'project-(\d+)\.html',filename)
+ if not match:return text
+ n=int(match[1])
+ if not 21<=n<=105:return text
+ aerial=('aerial-view','조감도 제작 안내')
+ exterior=('perspective','건축 투시도 제작 안내')
+ interior=('interior','실내 투시도 제작 안내')
+ if n in (21,43):links=[aerial,exterior]
+ elif n in (62,70,71,87,104):links=[exterior,interior]
+ elif n in (37,44,56,60,65,103):links=[exterior]
+ elif n in (23,24,36,53,85):links=[('guidelines','제작 의뢰 가이드')]
+ elif n in (26,33,57,63,64,68,69,105) or 73<=n<=92 or 94<=n<=102:links=[interior]
+ else:links=[aerial]
+ anchors=' · '.join(f'<a class="text-link" href="{path}.html">{label} ↗</a>' for path,label in links)
+ text=text.replace('<p>끝까지 읽어주셔서 감사합니다.</p>',f'<p>{anchors}</p>',1)
+ empty='<div class="project-grid"></div>'
+ if n==85 and empty in text:
+  catalog=(ROOT/'projects.html').read_text(encoding='utf-8')
+  cards=[]
+  for other in (23,24):
+   card=re.search(fr'<article class="project-card"><a href="project-{other}.html">.*?</article>',catalog,re.S)
+   if card:cards.append(card.group())
+  text=text.replace(empty,'<div class="project-grid">'+''.join(cards)+'</div>',1)
+ return text
+
 def build(destination):
  target=Path(destination).resolve()
  assert target.parent==ROOT and target.name=='_site_build','Build destination must be checkout/_site_build'
@@ -255,6 +281,7 @@ def build(destination):
      assert '</head>' in text, f'Missing </head> in {p.name}'
      text=text.replace('</head>',GOOGLE_TAG_SNIPPET+'\n</head>',1)
     if p.name=="index.html":text=optimize_home(text)
+    text=project_links(text,p.name)
     text=service_navigation(text,p.name)
     (target/p.name).write_text(text,encoding='utf-8')
    else:shutil.copy2(p,target/p.name)
