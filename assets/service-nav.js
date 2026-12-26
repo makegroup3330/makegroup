@@ -2,7 +2,7 @@
  const menu=document.querySelector('.service-menu');
  if(!menu)return;
  const summary=menu.querySelector('summary');
- const hover=matchMedia('(min-width:701px) and (hover:hover)');
+ const hover=matchMedia('(min-width:701px)');
  let auto=false;
  menu.addEventListener('pointerenter',e=>{
    if(hover.matches && e.pointerType==='mouse' && !menu.open){auto=true;menu.open=true;}
