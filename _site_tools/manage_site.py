@@ -216,7 +216,7 @@ location.replace(next.href);
 
 def service_navigation(text, filename):
  menu='<details class="service-menu"><summary>제작 분야</summary><div>'
- for path,label in [('aerial-view.html','조감도 제작'),('perspective.html','건축 투시도 제작'),('interior.html','실내 투시도 제작')]:
+ for path,label in [('aerial-view.html','조감도 제작'),('perspective.html','건축 투시도 제작'),('interior.html','실내 투시도 제작'),('isometric.html','아이소메트릭 제작')]:
   current=' aria-current="page"' if path==filename else ''
   menu+=f'<a href="{path}"{current}>{label}</a>'
  menu+='</div></details>'
@@ -243,6 +243,8 @@ def project_links(text, filename):
  elif n in (23,24,36,53,85):links=[('guidelines','제작 과정과 의뢰 안내')]
  elif n in (26,33,57,63,64,68,69,105) or 73<=n<=92 or 94<=n<=102:links=[interior]
  else:links=[aerial]
+ if n in (23,24,32,34,35,38,41,43,53,54,58,61,67,74,76,80,85,87,89,93,101):
+  links.append(('isometric','아이소메트릭 제작 사례와 견적'))
  anchors=' · '.join(f'<a class="text-link" href="{path}.html">{label} ↗</a>' for path,label in links)
  text=text.replace('<p>끝까지 읽어주셔서 감사합니다.</p>',f'<p>{anchors}</p>',1)
  empty='<div class="project-grid"></div>'
@@ -267,7 +269,7 @@ def build(destination):
     text=text.replace(MEASUREMENT_SCRIPT_OLD,MEASUREMENT_SCRIPT_NEW)
     # Keep attribution on the entry page even when the form is opened later.
     if p.name!='inquiry-complete.html':
-     script='assets/ad-inquiry-source.js?v=20261227-services'
+     script='assets/ad-inquiry-source.js?v=20261228-isometric'
      text=re.sub(r'assets/ad-inquiry-source\.js(?:\?v=[\w.-]+)?',script,text)
      if 'assets/ad-inquiry-source.js' not in text:
       text=text.replace('</head>',f'<script defer src="{script}"></script>\n</head>',1)

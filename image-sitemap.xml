@@ -852,4 +852,15 @@
     <image:image><image:loc>https://makegroup.co.kr/assets/archive/91-0.webp</image:loc></image:image>
     <image:image><image:loc>https://makegroup.co.kr/assets/archive/100-0.webp</image:loc></image:image>
   </url>
+  <url>
+    <loc>https://makegroup.co.kr/isometric.html</loc>
+    <image:image><image:loc>https://makegroup.co.kr/assets/optimized/231-1600.webp?v=20261018-alpha</image:loc></image:image>
+    <image:image><image:loc>https://makegroup.co.kr/assets/optimized/233-1600.webp?v=20261018-alpha</image:loc></image:image>
+    <image:image><image:loc>https://makegroup.co.kr/assets/archive/74-2.webp</image:loc></image:image>
+    <image:image><image:loc>https://makegroup.co.kr/assets/optimized/297-1600.webp</image:loc></image:image>
+    <image:image><image:loc>https://makegroup.co.kr/assets/archive/85-0.webp</image:loc></image:image>
+    <image:image><image:loc>https://makegroup.co.kr/assets/archive/89-3.webp</image:loc></image:image>
+    <image:image><image:loc>https://makegroup.co.kr/assets/archive/61-3.webp</image:loc></image:image>
+    <image:image><image:loc>https://makegroup.co.kr/assets/optimized/221-1600.webp</image:loc></image:image>
+  </url>
 </urlset>

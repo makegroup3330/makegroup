@@ -276,14 +276,14 @@ test('production build installs exactly one standard Google tag and excludes pre
     const expected = fs.readdirSync(root).filter(name => name.endsWith('.html') &&
       !['404.html', 'inquiry-complete.html'].includes(name));
     assert.deepEqual(pages.slice().sort(), expected.sort());
-    for (const name of ['index.html','contact.html','aerial-view.html','perspective.html','interior.html']) {
+    for (const name of ['index.html','contact.html','aerial-view.html','perspective.html','interior.html','isometric.html']) {
       assert.ok(pages.includes(name), name);
     }
     for (const name of pages) {
       const html = fs.readFileSync(path.join(build, name), 'utf8');
       assert.equal((html.match(/googletagmanager\.com\/gtag\/js\?id=AW-828540777/g) ?? []).length, 1, name);
       assert.equal((html.match(/gtag\('config', 'AW-828540777'\)/g) ?? []).length, 1, name);
-      assert.equal((html.match(/assets\/ad-inquiry-source\.js\?v=20261227-services/g) ?? []).length, 1, name);
+      assert.equal((html.match(/assets\/ad-inquiry-source\.js\?v=20261228-isometric/g) ?? []).length, 1, name);
       assert.match(html, /assets\/ads-measurement\.js\?v=20261226-home-idle/);
       assert.doesNotMatch(html, /makegroup:google-ready/);
       assert.doesNotMatch(html, /assets\/ads-measurement\.js\?v=20261127-naver/);
@@ -644,6 +644,7 @@ test('previous page category is separate from paid source, with no raw URLs or e
     ['https://makegroup.co.kr/aerial-view.html','조감도 제작'],
     ['https://makegroup.co.kr/perspective.html','건축 투시도 제작'],
     ['https://makegroup.co.kr/interior.html','실내 투시도 제작'],
+    ['https://makegroup.co.kr/isometric.html','아이소메트릭 제작'],
     ['https://example.com/projects.html',undefined],
     ['https://makegroup.co.kr.example.com/projects.html',undefined],
     ['https://makegroup.co.kr/payment.html',undefined],
@@ -699,7 +700,7 @@ test('Google fallback can recover from a failed early queue', () => {
   assert.equal(b.conversions().length,1);
 });
 
-for (const page of ['aerial-view','perspective','interior']) {
+for (const page of ['aerial-view','perspective','interior','isometric']) {
   test('blocked storage attribution via ' + page, () => {
     const link = {href:page+'.html',getAttribute(){return this.href;}};
     const document = {querySelector:()=>null,querySelectorAll:()=>[link],addEventListener(){}};
@@ -716,7 +717,7 @@ for (const page of ['aerial-view','perspective','interior']) {
   });
 }
 
-for (const [slug, label] of [['aerial-view','조감도 제작'], ['perspective','건축 투시도 제작'], ['interior','실내 투시도 제작']]) {
+for (const [slug, label] of [['aerial-view','조감도 제작'], ['perspective','건축 투시도 제작'], ['interior','실내 투시도 제작'], ['isometric','아이소메트릭 제작']]) {
   for (const [search,expected] of [
     ['?gclid=private', 'utm_source=google&utm_medium=cpc'],
     ['?n_media=123&n_query=private','utm_source=naver&utm_medium=cpc'],

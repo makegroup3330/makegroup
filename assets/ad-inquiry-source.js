@@ -105,7 +105,7 @@
     // Recheck on click since the homepage slider can replace the link.
     const carry = link => {
       const href = link?.getAttribute?.('href') || link?.href;
-      const match = /^(\/?(?:(?:index|projects|architecture|guidelines|aerial-view|perspective|interior|contact|project-\d+)\.html)|\/)(#(?:inquiry|studio|work|main))?$/.exec(href);
+      const match = /^(\/?(?:(?:index|projects|architecture|guidelines|aerial-view|perspective|interior|isometric|contact|project-\d+)\.html)|\/)(#(?:inquiry|studio|work|main))?$/.exec(href);
       if (match && Date.now() - arrived < ttl) link.href = match[1] + '?' + current + (match[2] || '');
     };
     for (const link of document.querySelectorAll('a[href]')) carry(link);
@@ -124,7 +124,7 @@
     const pages = new Map([['/', '메인'], ['/index.html', '메인'], ['/projects.html', '프로젝트 목록'],
       ['/architecture.html', '갤러리'], ['/guidelines.html', '제작 안내'],
       ['/aerial-view.html', '조감도 제작'], ['/perspective.html', '건축 투시도 제작'],
-      ['/interior.html', '실내 투시도 제작']]);
+      ['/interior.html', '실내 투시도 제작'], ['/isometric.html', '아이소메트릭 제작']]);
     const page = pages.get(previousPath) ||
       (/^\/project-\d+\.html$/.test(previousPath) ? '작품 상세' : null);
     if (page) {
