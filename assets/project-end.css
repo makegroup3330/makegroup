@@ -1,0 +1,24 @@
+.project-body.wrap > .project-thanks {margin-top:8px}
+.project-body.wrap > .mg-contact.project-inquiry {
+  display:flex;align-items:center;justify-content:space-between;gap:38px;
+  background:#f3f6f6;margin:40px 0 0;border:0;padding:28px 32px;
+  color:#465356;font-size:15px;line-height:1.75;letter-spacing:-.015em;
+}
+.project-inquiry h2 {margin:0 0 8px;font-size:20px}
+.project-inquiry p {margin:0;text-wrap:pretty}
+.project-inquiry .button {flex:none;min-height:48px;gap:36px;padding:13px 21px;font-size:14px;letter-spacing:0}
+.project-body .project-resources {margin:6px 0 36px;border-bottom:1px solid #dde3e4;color:#526063;font-size:14px}
+.project-resources summary {display:flex;align-items:center;justify-content:space-between;cursor:pointer;min-height:50px;padding:6px 2px;list-style:none;font-weight:500}
+.project-resources summary::-webkit-details-marker {display:none}
+.project-resources summary:after {content:"";width:8px;height:8px;transform:rotate(45deg);border-bottom:1px solid;border-right:1px solid;margin:0 8px 5px 20px}
+.project-resources[open] summary:after {transform:rotate(225deg);margin-top:6px}
+.project-resources nav {display:flex;flex-wrap:wrap;gap:0 28px;padding-bottom:12px}
+.project-resources nav p {margin:0;display:contents;font-size:0}
+.project-resources nav a.text-link {display:inline-flex;align-items:center;min-height:44px;margin:0;border:0;padding:6px 2px;font-size:14px;line-height:1.6;text-decoration:underline;text-underline-offset:5px;text-decoration-color:#bac7ca;word-break:keep-all;overflow-wrap:anywhere}
+.project-inquiry a:focus-visible,.project-resources :focus-visible {outline:2px solid #3d606b;outline-offset:3px}
+@media(max-width:700px){
+ .project-body.wrap > .mg-contact.project-inquiry{align-items:stretch;flex-direction:column;gap:17px;padding:22px 20px;margin-top:30px}
+ .project-inquiry h2 {font-size:19px;margin-bottom:7px}
+ .project-resources nav {flex-direction:column}
+}
+@media print{.project-resources nav{display:flex}}
