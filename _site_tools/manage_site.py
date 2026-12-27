@@ -232,15 +232,15 @@ def project_links(text, filename):
  if not match:return text
  n=int(match[1])
  if not 21<=n<=105:return text
- aerial=('aerial-view','조감도 제작 안내')
- exterior=('perspective','건축 투시도 제작 안내')
- interior=('interior','실내 투시도 제작 안내')
+ aerial=('aerial-view','조감도 제작 범위와 견적 안내')
+ exterior=('perspective','건축 외관 투시도 제작 비용과 일정')
+ interior=('interior','실내 투시도 제작 비용과 일정')
  if n in (21,41,49,59,60,72):links=[aerial,exterior]
  elif n==43:links=[exterior,interior]
  elif n==74:links=[aerial]
  elif n in (62,70,71,87,104):links=[exterior,interior]
  elif n in (37,44,56,65,103):links=[exterior]
- elif n in (23,24,36,53,85):links=[('guidelines','제작 의뢰 가이드')]
+ elif n in (23,24,36,53,85):links=[('guidelines','제작 과정과 의뢰 안내')]
  elif n in (26,33,57,63,64,68,69,105) or 73<=n<=92 or 94<=n<=102:links=[interior]
  else:links=[aerial]
  anchors=' · '.join(f'<a class="text-link" href="{path}.html">{label} ↗</a>' for path,label in links)
