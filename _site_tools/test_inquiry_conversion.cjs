@@ -66,7 +66,7 @@ function browser({ hostname = 'makegroup.co.kr', pathname = '/contact.html', den
     } }],
     head: { appendChild: script => scripts.push(script) }
   };
-  const context = vm.createContext({ window, document, Date, JSON, Number, URLSearchParams });
+  const context = vm.createContext({ window, location, document, Date, JSON, Number, URLSearchParams });
   const run = name => vm.runInContext(source(name), context);
   const submit = (defaultPrevented = false) => {
     const event = { defaultPrevented, preventDefault() { this.defaultPrevented = true; } };
@@ -268,17 +268,23 @@ test('native form keeps its receiver, validation, honeypot and CAPTCHA', () => {
 test('production build installs exactly one standard Google tag and excludes preview and error pages', () => {
   const { execFileSync } = require('node:child_process');
   const build = path.join(root, '_site_build');
+  assert.ok(!fs.existsSync(build), 'Run in a clean checkout without _site_build');
   try {
     execFileSync('python', ['_site_tools/manage_site.py', '--build', build], { cwd: root, stdio: 'pipe' });
     const pages = fs.readdirSync(build).filter(name => name.endsWith('.html') &&
       !['404.html', 'inquiry-complete.html'].includes(name));
-    assert.equal(pages.length, 43);
+    const expected = fs.readdirSync(root).filter(name => name.endsWith('.html') &&
+      !['404.html', 'inquiry-complete.html'].includes(name));
+    assert.deepEqual(pages.slice().sort(), expected.sort());
+    for (const name of ['index.html','contact.html','aerial-view.html','perspective.html','interior.html']) {
+      assert.ok(pages.includes(name), name);
+    }
     for (const name of pages) {
       const html = fs.readFileSync(path.join(build, name), 'utf8');
       assert.equal((html.match(/googletagmanager\.com\/gtag\/js\?id=AW-828540777/g) ?? []).length, 1, name);
       assert.equal((html.match(/gtag\('config', 'AW-828540777'\)/g) ?? []).length, 1, name);
-      assert.equal((html.match(/assets\/ad-inquiry-source\.js\?v=20261225-source/g) ?? []).length, 1, name);
-      assert.match(html, /assets\/ads-measurement\.js\?v=20261225-kakaocdn/);
+      assert.equal((html.match(/assets\/ad-inquiry-source\.js\?v=20261227-services/g) ?? []).length, 1, name);
+      assert.match(html, /assets\/ads-measurement\.js\?v=20261226-home-idle/);
       assert.doesNotMatch(html, /makegroup:google-ready/);
       assert.doesNotMatch(html, /assets\/ads-measurement\.js\?v=20261127-naver/);
     }
@@ -293,12 +299,13 @@ test('production build installs exactly one standard Google tag and excludes pre
     assert.ok(signal < receipt.indexOf('rel="stylesheet"'));
     assert.equal(receipt.split('makegroup:google-ready').length,2);
     assert.doesNotMatch(receipt, /ad-inquiry-source/);
-    assert.match(receipt, /assets\/ads-measurement\.js\?v=20261225-kakaocdn/);
+    assert.match(receipt, /assets\/ads-measurement\.js\?v=20261226-home-idle/);
     const error = fs.readFileSync(path.join(build, '404.html'), 'utf8');
     assert.doesNotMatch(error, /googletagmanager\.com\/gtag\/js\?id=AW-828540777/);
     const preview = fs.readFileSync(path.join(build, 'preview', 'contact.html'), 'utf8');
     assert.doesNotMatch(preview, /googletagmanager\.com\/gtag\/js\?id=AW-828540777/);
-    assert.doesNotMatch(fs.readFileSync(path.join(build, 'assets', 'ads-measurement.js'), 'utf8'),
+    assert.doesNotMatch(fs.readFileSync(path.join(build, 'assets', 'ads-measurement.js'), 'utf8')
+      .replace("event.target?.src?.startsWith('https://www.googletagmanager.com/gtag/js')", 'observingTagLoad'),
       /googletagmanager\.com\/gtag\/js/);
   } finally {
     if (fs.existsSync(build)) fs.rmSync(build, { recursive: true, force: true });
@@ -634,6 +641,9 @@ test('previous page category is separate from paid source, with no raw URLs or e
     ['https://makegroup.co.kr/projects.html','프로젝트 목록'],
     ['https://makegroup.co.kr/architecture.html','갤러리'],
     ['https://makegroup.co.kr/guidelines.html','제작 안내'],
+    ['https://makegroup.co.kr/aerial-view.html','조감도 제작'],
+    ['https://makegroup.co.kr/perspective.html','건축 투시도 제작'],
+    ['https://makegroup.co.kr/interior.html','실내 투시도 제작'],
     ['https://example.com/projects.html',undefined],
     ['https://makegroup.co.kr.example.com/projects.html',undefined],
     ['https://makegroup.co.kr/payment.html',undefined],
@@ -688,3 +698,40 @@ test('Google fallback can recover from a failed early queue', () => {
   });
   assert.equal(b.conversions().length,1);
 });
+
+for (const page of ['aerial-view','perspective','interior']) {
+  test('blocked storage attribution via ' + page, () => {
+    const link = {href:page+'.html',getAttribute(){return this.href;}};
+    const document = {querySelector:()=>null,querySelectorAll:()=>[link],addEventListener(){}};
+    const window = {location:{hostname:'makegroup.co.kr',pathname:'/',search:'?gclid=sample'},
+      get sessionStorage(){throw Error('denied');}};
+    vm.runInNewContext(source('ad-inquiry-source.js'), {window, document, URLSearchParams, Date});
+    const tags='utm_source=google&utm_medium=cpc';
+    assert.equal(link.href,page+'.html?'+tags);
+    const b=journey();
+    const detail=b.open('/'+page+'.html','?'+tags,true);
+    const next=new URL(detail.link.href,'https://makegroup.co.kr');
+    assert.equal(b.open(next.pathname,next.search,true).form.field.value,tags);
+    assert.equal(b.storage.size,0);
+  });
+}
+
+for (const [slug, label] of [['aerial-view','조감도 제작'], ['perspective','건축 투시도 제작'], ['interior','실내 투시도 제작']]) {
+  for (const [search,expected] of [
+    ['?gclid=private', 'utm_source=google&utm_medium=cpc'],
+    ['?n_media=123&n_query=private','utm_source=naver&utm_medium=cpc'],
+    ['?kclid=private','utm_source=kakao&utm_medium=cpc'],
+    ['?utm_source=instagram&utm_medium=paid_social&fbclid=private','utm_source=instagram&utm_medium=paid_social']
+  ]) {
+    test('preserves only channel and service through ' + slug + ' from ' + expected, () => {
+      const b=journey();
+      b.open('/',search);
+      b.open('/'+slug+'.html','',false,'makegroup.co.kr','https://makegroup.co.kr/'+search);
+      const {form,listeners}=b.open('/contact.html','',false,'makegroup.co.kr','https://makegroup.co.kr/'+slug+'.html?do_not_copy=private');
+      listeners.pageshow();
+      listeners.submit();
+      assert.equal(form.previous.value,label);
+      assert.equal(form.field.value,expected);
+    });
+  }
+}

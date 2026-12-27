@@ -267,7 +267,7 @@ def build(destination):
     text=text.replace(MEASUREMENT_SCRIPT_OLD,MEASUREMENT_SCRIPT_NEW)
     # Keep attribution on the entry page even when the form is opened later.
     if p.name!='inquiry-complete.html':
-     script='assets/ad-inquiry-source.js?v=20261225-source'
+     script='assets/ad-inquiry-source.js?v=20261227-services'
      text=re.sub(r'assets/ad-inquiry-source\.js(?:\?v=[\w.-]+)?',script,text)
      if 'assets/ad-inquiry-source.js' not in text:
       text=text.replace('</head>',f'<script defer src="{script}"></script>\n</head>',1)
