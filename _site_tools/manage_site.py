@@ -246,7 +246,7 @@ def project_links(text, filename):
  if n in (23,24,32,34,35,38,41,43,53,54,58,61,67,74,76,80,85,87,89,93,101):
   links.append(('isometric','아이소메트릭 제작 사례와 견적'))
  anchors=' · '.join(f'<a class="text-link" href="{path}.html">{label} ↗</a>' for path,label in links)
- text=text.replace('<p>끝까지 읽어주셔서 감사합니다.</p>',f'<p>{anchors}</p>',1)
+ text=text.replace('<!--project-guides-->',f'<p>{anchors}</p>',1)
  empty='<div class="project-grid"></div>'
  if n==85 and empty in text:
   catalog=(ROOT/'projects.html').read_text(encoding='utf-8')
