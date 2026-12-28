@@ -8,7 +8,7 @@ function filterProjects(){const term=(search?.value||'').trim().toLocaleLowerCas
 filters.forEach(button=>button.addEventListener('click',()=>{active=button.dataset.filter;filters.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));filterProjects();}));
 search?.addEventListener('input',filterProjects);
 const viewer=document.querySelector('#viewer');let origin;
-document.querySelectorAll('[data-image]').forEach(button=>button.addEventListener('click',()=>{origin=button;viewer.querySelector('img').src=button.dataset.image;viewer.querySelector('img').alt=button.dataset.caption;viewer.querySelector('p').textContent=button.dataset.caption;viewer.showModal();}));
+document.querySelectorAll('[data-image]').forEach(button=>button.addEventListener('click',()=>{origin=button;viewer.querySelector('img').src=(matchMedia('(min-width: 861px)').matches && button.querySelector('source[data-full]')?.dataset.full) || button.dataset.image;viewer.querySelector('img').alt=button.dataset.caption;viewer.querySelector('p').textContent=button.dataset.caption;viewer.showModal();}));
 viewer?.querySelector('.close-viewer').addEventListener('click',()=>viewer.close());
 viewer?.addEventListener('click',event=>{if(event.target===viewer)viewer.close();});
 viewer?.addEventListener('close',()=>origin?.focus());

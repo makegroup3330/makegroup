@@ -55,7 +55,8 @@ document.querySelectorAll('[data-slide]').forEach(button=>button.addEventListene
      img.setAttribute('role','button');
      img.setAttribute('aria-label',(img.alt || fig.textContent) + ' 확대');
      img.onclick = () => {
-       viewer.firstChild.src = img.src;
+       const desktop = img.closest('picture')?.querySelector('source[data-full]');
+       viewer.firstChild.src = desktop && matchMedia(desktop.media).matches ? desktop.dataset.full : img.src;
        viewer.firstChild.alt = img.alt;
        viewer.showModal();
      };
