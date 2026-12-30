@@ -44,6 +44,10 @@ def switch(mode):
   active='redesign'
  elif mode=='restore_original':
   ref,names=original_files()
+  # The previous design needs the original Wix files, kept in the original Git tree.
+  wix_files=git('ls-tree','-r','--name-only',ref,'--','assets/wix/').decode().splitlines()
+  missing=[name for name in wix_files if not (ROOT/name).exists()]
+  if missing:git('restore','--source='+ref,'--worktree','--',*missing)
   for name in names:(ROOT/name).write_bytes(git('show',ref+':'+name))
   if '404.html' not in names:(ROOT/'404.html').unlink(missing_ok=True)
   robots=ROOT/'robots.txt';text=robots.read_text(encoding='utf-8')
