@@ -12,3 +12,48 @@ document.querySelectorAll('[data-image]').forEach(button=>button.addEventListene
 viewer?.querySelector('.close-viewer').addEventListener('click',()=>viewer.close());
 viewer?.addEventListener('click',event=>{if(event.target===viewer)viewer.close();});
 viewer?.addEventListener('close',()=>origin?.focus());
+
+// Upgrade only opted-in desktop cards after the page has loaded.
+(() => {
+  const cards = document.querySelectorAll('.project-card picture source[data-card-detail]');
+  if (!cards.length) return;
+  const desktop = matchMedia('(min-width: 861px)');
+  const upgrade = async source => {
+    const connection = navigator.connection;
+    if (!desktop.matches || connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType)) return;
+    const detail = new Image();
+    detail.fetchPriority = 'low';
+    detail.sizes = source.sizes;
+    detail.srcset = source.dataset.cardDetail;
+    try {
+      await detail.decode();
+      if (desktop.matches && source.isConnected) source.srcset = detail.srcset;
+    } catch {
+      // The preview is still usable when the higher-resolution request fails.
+    }
+  };
+  function start() {
+    if (!desktop.matches) {
+      desktop.addEventListener('change', start, {once:true});
+      return;
+    }
+    if (!('IntersectionObserver' in window)) {
+      cards.forEach(upgrade);
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting || !desktop.matches) continue;
+        observer.unobserve(entry.target);
+        upgrade(entry.target.parentElement.querySelector('source[data-card-detail]'));
+      }
+    }, {rootMargin:'200px 0px'});
+    cards.forEach(source => observer.observe(source.parentElement.querySelector('img')));
+    desktop.addEventListener('change', () => {
+      observer.disconnect();
+      start();
+    }, {once:true});
+  }
+  if (document.readyState === 'complete') start();
+  else window.addEventListener('load', start, {once:true});
+})();
