@@ -261,6 +261,88 @@ def project_links(text, filename):
   text=text.replace(empty,'<div class="project-grid">'+''.join(cards)+'</div>',1)
  return text
 
+def copy_pages_assets(target):
+ """Share identical resources in the published tree only. Keep the source reversible."""
+ import hashlib
+ assets=ROOT/'assets'
+ preview=ROOT/'preview'
+ desktop={}
+ by_size={}
+ for p in sorted((assets/'desktop').glob('*.webp')):
+  by_size.setdefault(p.stat().st_size,[]).append(p)
+ # Do not rename files linked directly by sitemaps, scripts or other data.
+ protected='\n'.join(p.read_text(encoding='utf-8') for p in
+  [*ROOT.glob('*.xml'),*(f for f in assets.rglob('*') if f.suffix in ('.js','.css','.json'))])
+ for group in by_size.values():
+  if len(group)<2:continue
+  originals={}
+  for p in group:
+   name=p.relative_to(ROOT).as_posix()
+   original=originals.setdefault(hashlib.sha256(p.read_bytes()).digest(),name)
+   if original!=name and p.name not in protected and p.read_bytes()==(ROOT/original).read_bytes():
+    desktop[name]=original
+
+ shared={}
+ # Two archived PDFs had different numbering before migration.
+ aliases={'assets/wix/054.pdf':'assets/wix/146.pdf','assets/wix/055.pdf':'assets/wix/147.pdf'}
+ for p in (preview/'assets').rglob('*'):
+  if not p.is_file():continue
+  name=p.relative_to(preview).as_posix()
+  if p.suffix not in ('.webp','.avif','.jpg','.png','.ico','.svg','.pdf') and name not in (
+    'assets/hero-media.css','assets/hero-slider.js'):continue
+  other=aliases.get(name,name)
+  other=desktop.get(other,other)
+  original=ROOT/other
+  if original.is_file() and p.stat().st_size==original.stat().st_size and p.read_bytes()==original.read_bytes():
+   shared[name]=other
+
+ # The preview slider assembles both filenames from a single stem.
+ slider='assets/agency.js'
+ theme='assets/refinements.css'
+ edits={}
+ for name in (slider,theme):
+  if not (preview/name).is_file():continue
+  before=(preview/name).read_bytes().decode('utf-8')
+  after=before
+  if name==slider:
+   for stem in set(re.findall(r"""['"](assets/optimized/\d+)['"]""",before)):
+    pair=[stem+'-640.webp',stem+'-1600.webp']
+    if all(shared.get(p)==p for p in pair):
+     after=re.sub(r"""(?<=['"])"""+re.escape(stem)+r"""(?=['"])""",'/'+stem,after)
+    else:
+     for p in pair:shared.pop(p,None)
+  elif 'assets/studio-atmosphere.svg' in shared:
+   after=after.replace("url('studio-atmosphere.svg')","url('/assets/studio-atmosphere.svg')")
+  if after!=before:edits[name]=after.encode('utf-8')
+
+ omitted=set(desktop)|{'preview/'+name for name in shared}
+ def skip(folder,files):
+  parent=Path(folder).relative_to(ROOT)
+  return [f for f in files if (parent/f).as_posix() in omitted]
+ for name in ('assets','preview'):shutil.copytree(ROOT/name,target/name,ignore=skip)
+ for name,data in edits.items():(target/'preview'/name).write_bytes(data)
+ for name in set(desktop.values())|set(shared.values()):
+  if not (target/name).is_file():raise FileNotFoundError(name)
+
+ # Match complete URLs, including inline JSON, srcset and full-size image attributes.
+ url=re.compile(r'(?<![\w./-])(?:(https://makegroup\.co\.kr/|/)(preview/)?)?(assets/[\w./-]+\.\w+)(?![\w./-])')
+ for page in (*target.glob('*.html'),*(target/'preview').glob('*.html')):
+  is_preview=page.parent==target/'preview'
+  def rewrite(m):
+   prefix,scope,name=m.groups()
+   if scope or (is_preview and not prefix):
+    if name in shared:return (prefix or '/')+shared[name]
+   elif name in desktop:return (prefix or '')+desktop[name]
+   return m[0]
+  before=page.read_bytes().decode('utf-8')
+  after=url.sub(rewrite,before)
+  if is_preview:
+   for name,data in edits.items():
+    version=hashlib.sha256(data).hexdigest()[:12]
+    after=re.sub(r"""(?<=['"])"""+re.escape(name)+r"""(?:\?v=[\w.-]+)?(?=['"])""",name+'?v='+version,after)
+  if after!=before:page.write_bytes(after.encode('utf-8'))
+ print(f'Pages shared files: preview={len(shared)}, desktop={len(desktop)}')
+
 def build(destination):
  target=Path(destination).resolve()
  assert target.parent==ROOT and target.name=='_site_build','Build destination must be checkout/_site_build'
@@ -293,7 +375,7 @@ def build(destination):
     text=service_navigation(text,p.name)
     (target/p.name).write_text(text,encoding='utf-8')
    else:shutil.copy2(p,target/p.name)
- for name in ['assets','preview']:shutil.copytree(ROOT/name,target/name)
+ copy_pages_assets(target)
  write_legacy_routes(target)
  print('Pages artifact ready: '+str(target))
 if __name__=='__main__':
